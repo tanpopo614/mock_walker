@@ -1,0 +1,112 @@
+package com.example.mockwalker
+
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
+import java.io.InputStream
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+data class LatLngPoint(val lat: Double, val lng: Double)
+
+class RouteWalker(waypoints: List<LatLngPoint>) {
+    private val points: List<LatLngPoint> = if (waypoints.size >= 2) waypoints else emptyList()
+    private var segmentIndex = 0
+    private var segmentProgressMeters = 0.0
+
+    val hasRoute: Boolean
+        get() = points.size >= 2
+
+    val isFinished: Boolean
+        get() = segmentIndex >= points.size - 1
+
+    fun step(distanceMeters: Double): Pair<LatLngPoint, Float>? {
+        if (!hasRoute || isFinished) return null
+
+        var remaining = distanceMeters
+        var currentBearing = 0f
+
+        while (remaining > 0.0 && segmentIndex < points.size - 1) {
+            val start = points[segmentIndex]
+            val end = points[segmentIndex + 1]
+            val segLen = haversineMeters(start, end)
+
+            if (segLen < 1e-6) {
+                segmentIndex++
+                segmentProgressMeters = 0.0
+                continue
+            }
+
+            val leftInSeg = segLen - segmentProgressMeters
+            currentBearing = bearingDeg(start, end).toFloat()
+
+            if (remaining < leftInSeg) {
+                segmentProgressMeters += remaining
+                remaining = 0.0
+            } else {
+                remaining -= leftInSeg
+                segmentIndex++
+                segmentProgressMeters = 0.0
+            }
+        }
+
+        if (isFinished) {
+            return Pair(points.last(), currentBearing)
+        }
+
+        val start = points[segmentIndex]
+        val end = points[segmentIndex + 1]
+        val segLen = haversineMeters(start, end).coerceAtLeast(1e-6)
+        val ratio = (segmentProgressMeters / segLen).coerceIn(0.0, 1.0)
+
+        val interpLat = start.lat + (end.lat - start.lat) * ratio
+        val interpLng = start.lng + (end.lng - start.lng) * ratio
+        return Pair(LatLngPoint(interpLat, interpLng), currentBearing)
+    }
+
+    companion object {
+        fun parseGpx(inputStream: InputStream): List<LatLngPoint> {
+            val result = mutableListOf<LatLngPoint>()
+            val parser = Xml.newPullParser()
+            parser.setInput(inputStream, null)
+
+            var eventType = parser.eventType
+            while (eventType != XmlPullParser.END_DOCUMENT) {
+                if (eventType == XmlPullParser.START_TAG) {
+                    val tag = parser.name
+                    if (tag == "trkpt" || tag == "wpt" || tag == "rtept") {
+                        val lat = parser.getAttributeValue(null, "lat")?.toDoubleOrNull()
+                        val lon = parser.getAttributeValue(null, "lon")?.toDoubleOrNull()
+                        if (lat != null && lon != null) {
+                            result.add(LatLngPoint(lat, lon))
+                        }
+                    }
+                }
+                eventType = parser.next()
+            }
+            return result
+        }
+
+        fun haversineMeters(a: LatLngPoint, b: LatLngPoint): Double {
+            val r = 6371000.0
+            val dLat = Math.toRadians(b.lat - a.lat)
+            val dLng = Math.toRadians(b.lng - a.lng)
+            val lat1 = Math.toRadians(a.lat)
+            val lat2 = Math.toRadians(b.lat)
+            val h = sin(dLat / 2) * sin(dLat / 2) +
+                cos(lat1) * cos(lat2) * sin(dLng / 2) * sin(dLng / 2)
+            return 2 * r * asin(sqrt(h).coerceIn(0.0, 1.0))
+        }
+
+        fun bearingDeg(a: LatLngPoint, b: LatLngPoint): Double {
+            val lat1 = Math.toRadians(a.lat)
+            val lat2 = Math.toRadians(b.lat)
+            val dLng = Math.toRadians(b.lng - a.lng)
+            val y = sin(dLng) * cos(lat2)
+            val x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLng)
+            return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
+        }
+    }
+}

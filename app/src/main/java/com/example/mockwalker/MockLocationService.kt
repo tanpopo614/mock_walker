@@ -1,0 +1,240 @@
+package com.example.mockwalker
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.location.Location
+import android.location.LocationManager
+import android.location.provider.ProviderProperties
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+
+class MockLocationService : Service() {
+
+    private lateinit var locationManager: LocationManager
+    private val handler = Handler(Looper.getMainLooper())
+    private var isRunning = false
+
+    private var currentLat = 25.033964
+    private var currentLng = 121.564468
+    private var speedMps = 1.4
+    private var bearingDeg = 0.0
+    private val updateIntervalMs = 500L
+    private var routeWalker: RouteWalker? = null
+
+    private val tickRunnable = object : Runnable {
+        override fun run() {
+            if (!isRunning) return
+
+            val distanceMeters = speedMps * (updateIntervalMs / 1000.0)
+            val walker = routeWalker
+
+            if (walker != null && walker.hasRoute) {
+                val stepResult = walker.step(distanceMeters)
+                if (stepResult != null) {
+                    currentLat = stepResult.first.lat
+                    currentLng = stepResult.first.lng
+                    bearingDeg = stepResult.second.toDouble()
+                    pushMockLocation(currentLat, currentLng, speedMps.toFloat(), bearingDeg.toFloat())
+                }
+                if (walker.isFinished) {
+                    isRunning = false
+                    return
+                }
+            } else {
+                val nextPos = movePoint(currentLat, currentLng, distanceMeters, bearingDeg)
+                currentLat = nextPos.first
+                currentLng = nextPos.second
+                pushMockLocation(currentLat, currentLng, speedMps.toFloat(), bearingDeg.toFloat())
+            }
+
+            handler.postDelayed(this, updateIntervalMs)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> {
+                currentLat = intent.getDoubleExtra(EXTRA_LAT, currentLat)
+                currentLng = intent.getDoubleExtra(EXTRA_LNG, currentLng)
+                speedMps = intent.getDoubleExtra(EXTRA_SPEED_MPS, 1.4)
+                bearingDeg = intent.getDoubleExtra(EXTRA_BEARING, 0.0)
+
+                val lats = intent.getDoubleArrayExtra(EXTRA_ROUTE_LATS)
+                val lngs = intent.getDoubleArrayExtra(EXTRA_ROUTE_LNGS)
+                if (lats != null && lngs != null && lats.size >= 2 && lats.size == lngs.size) {
+                    val pts = lats.indices.map { LatLngPoint(lats[it], lngs[it]) }
+                    currentLat = pts.first().lat
+                    currentLng = pts.first().lng
+                    routeWalker = RouteWalker(pts)
+                } else {
+                    routeWalker = null
+                }
+
+                startForeground(1001, buildNotification("Mock walking: ${"%.2f".format(speedMps)} m/s"))
+                setupTestProvider()
+                if (!isRunning) {
+                    isRunning = true
+                    handler.removeCallbacks(tickRunnable)
+                    handler.post(tickRunnable)
+                }
+            }
+
+            ACTION_UPDATE -> {
+                if (intent.hasExtra(EXTRA_SPEED_MPS)) {
+                    speedMps = intent.getDoubleExtra(EXTRA_SPEED_MPS, speedMps)
+                }
+                if (intent.hasExtra(EXTRA_BEARING)) {
+                    bearingDeg = intent.getDoubleExtra(EXTRA_BEARING, bearingDeg)
+                }
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.notify(
+                    1001,
+                    buildNotification("Mock walking: ${"%.2f".format(speedMps)} m/s | ${bearingDeg.toInt()}°")
+                )
+            }
+
+            ACTION_STOP -> {
+                stopMocking()
+                stopSelf()
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun setupTestProvider() {
+        val provider = LocationManager.GPS_PROVIDER
+        try {
+            locationManager.removeTestProvider(provider)
+        } catch (_: Exception) {
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            locationManager.addTestProvider(
+                provider,
+                false, false, false, false,
+                true, true, true,
+                ProviderProperties.POWER_USAGE_LOW,
+                ProviderProperties.ACCURACY_FINE
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            locationManager.addTestProvider(
+                provider,
+                false, false, false, false,
+                true, true, true,
+                1, 1
+            )
+        }
+        locationManager.setTestProviderEnabled(provider, true)
+    }
+
+    private fun pushMockLocation(lat: Double, lng: Double, speed: Float, bearing: Float) {
+        val mockLocation = Location(LocationManager.GPS_PROVIDER).apply {
+            latitude = lat
+            longitude = lng
+            altitude = 10.0
+            accuracy = 3.0f
+            this.speed = speed
+            this.bearing = bearing
+            time = System.currentTimeMillis()
+            elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+        }
+        try {
+            locationManager.setTestProviderLocation(LocationManager.GPS_PROVIDER, mockLocation)
+        } catch (_: SecurityException) {
+            stopMocking()
+        }
+    }
+
+    private fun stopMocking() {
+        isRunning = false
+        handler.removeCallbacks(tickRunnable)
+        try {
+            locationManager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false)
+            locationManager.removeTestProvider(LocationManager.GPS_PROVIDER)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun movePoint(
+        latDeg: Double,
+        lngDeg: Double,
+        distanceMeters: Double,
+        bearingDeg: Double
+    ): Pair<Double, Double> {
+        val earthRadius = 6371000.0
+        val angularDist = distanceMeters / earthRadius
+        val bearingRad = Math.toRadians(bearingDeg)
+        val lat1 = Math.toRadians(latDeg)
+        val lng1 = Math.toRadians(lngDeg)
+
+        val lat2 = asin(
+            sin(lat1) * cos(angularDist) +
+                cos(lat1) * sin(angularDist) * cos(bearingRad)
+        )
+        val lng2 = lng1 + atan2(
+            sin(bearingRad) * sin(angularDist) * cos(lat1),
+            cos(angularDist) - sin(lat1) * sin(lat2)
+        )
+        return Pair(Math.toDegrees(lat2), Math.toDegrees(lng2))
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "GPS Mock Service",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("MockWalker")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setOngoing(true)
+            .build()
+    }
+
+    override fun onDestroy() {
+        stopMocking()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val CHANNEL_ID = "mock_walker_channel"
+        const val ACTION_START = "ACTION_START"
+        const val ACTION_UPDATE = "ACTION_UPDATE"
+        const val ACTION_STOP = "ACTION_STOP"
+        const val EXTRA_LAT = "EXTRA_LAT"
+        const val EXTRA_LNG = "EXTRA_LNG"
+        const val EXTRA_SPEED_MPS = "EXTRA_SPEED_MPS"
+        const val EXTRA_BEARING = "EXTRA_BEARING"
+        const val EXTRA_ROUTE_LATS = "EXTRA_ROUTE_LATS"
+        const val EXTRA_ROUTE_LNGS = "EXTRA_ROUTE_LNGS"
+    }
+}
