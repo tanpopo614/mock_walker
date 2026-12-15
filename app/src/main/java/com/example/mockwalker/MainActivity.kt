@@ -386,10 +386,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadSavedStartPlace(): String =
-        walkerPrefs.getString(KEY_START_PLACE, "秀朗國小") ?: "秀朗國小"
+        walkerPrefs.getString(KEY_START_PLACE, "7QQ3XGW9+5X") ?: "7QQ3XGW9+5X"
 
     private fun loadSavedEndPlace(): String =
-        walkerPrefs.getString(KEY_END_PLACE, "樂華夜市") ?: "樂華夜市"
+        walkerPrefs.getString(KEY_END_PLACE, "7QQ32G56+9M") ?: "7QQ32G56+9M"
 
     private fun loadSavedSpeedText(): String =
         walkerPrefs.getString(KEY_SPEED_KMH, "5.0") ?: "5.0"

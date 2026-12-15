@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MockWalker</string>
-    <string name="hint_start_place">出発地名（例：秀朗國小）</string>
-    <string name="hint_end_place">目的地名（例：楽華夜市）</string>
+    <string name="hint_start_place">出発地 Plus Code または地名（例：7QQ3XGW9+5X）</string>
+    <string name="hint_end_place">目的地 Plus Code または地名（例：7QQ32G56+9M）</string>
     <string name="hint_speed_kmh">歩行速度 (km/h)</string>
     <string name="btn_dev_options">1. 開発者向けオプション（仮の位置情報アプリ）</string>
     <string name="btn_plan_walk">2. 道路に沿って歩行（出発地 → 目的地）</string>
@@ -16,8 +16,8 @@
     <string name="dir_e">東</string>
     <string name="dir_s">南</string>
     <string name="dir_w">西</string>
-    <string name="toast_geocoding">地名の座標を検索中…</string>
-    <string name="toast_place_not_found">地名が見つかりません。名前または通信を確認してください</string>
+    <string name="toast_geocoding">Plus Code / 地名を解析中…</string>
+    <string name="toast_place_not_found">Plus Code が無効か地名が見つかりません</string>
     <string name="toast_routing">道路ルートを検索中…</string>
     <string name="toast_route_ready">道路に沿って歩行開始（%1$d 地点）</string>
     <string name="toast_route_fallback">OSRM接続失敗のため直線ルートを使用します</string>

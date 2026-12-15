@@ -11,12 +11,26 @@ object PlaceGeocoder {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return null
 
+        // 1. Try Plus Code (full code offline or short code with optional locality)
+        val plusPoint = PlusCodeDecoder.decode(trimmed)
+        if (plusPoint != null) {
+            return plusPoint
+        }
+
+        // 2. Fallback to Nominatim place search
+        return searchNominatimOnly(trimmed)
+    }
+
+    fun searchNominatimOnly(query: String): LatLngPoint? {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return null
+
         val encoded = URLEncoder.encode(trimmed, "UTF-8")
         val urlStr = "https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1"
 
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "MockWalker/2.4 (Android; contact@example.com)")
+            setRequestProperty("User-Agent", "MockWalker/2.5 (Android; contact@example.com)")
             setRequestProperty("Accept-Language", "zh-TW,zh;q=0.9,en;q=0.8")
             connectTimeout = 8000
             readTimeout = 8000

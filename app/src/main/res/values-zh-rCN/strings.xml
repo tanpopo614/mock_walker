@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MockWalker 模拟步行</string>
-    <string name="hint_start_place">起点地名（例如：秀朗国小）</string>
-    <string name="hint_end_place">终点地名（例如：乐华夜市）</string>
+    <string name="hint_start_place">起点 Plus Code 或地名（例如：7QQ3XGW9+5X）</string>
+    <string name="hint_end_place">终点 Plus Code 或地名（例如：7QQ32G56+9M）</string>
     <string name="hint_speed_kmh">步行速度 (km/h)</string>
     <string name="btn_dev_options">1. 打开开发者选项（选择模拟位置应用）</string>
     <string name="btn_plan_walk">2. 沿道路行走（起点 → 终点）</string>
@@ -16,8 +16,8 @@
     <string name="dir_e">东</string>
     <string name="dir_s">南</string>
     <string name="dir_w">西</string>
-    <string name="toast_geocoding">正在查询地名坐标…</string>
-    <string name="toast_place_not_found">未找到该地名，请检查名称或网络</string>
+    <string name="toast_geocoding">正在解析 Plus Code / 地名…</string>
+    <string name="toast_place_not_found">Plus Code 格式错误或未找到该地名</string>
     <string name="toast_routing">正在规划起终点之间的道路路线…</string>
     <string name="toast_route_ready">已开始沿道路行走（共 %1$d 个道路节点）</string>
     <string name="toast_route_fallback">无法连接 OSRM，改用起终点直线行走</string>
