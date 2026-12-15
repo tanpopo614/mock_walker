@@ -30,7 +30,9 @@ class JoystickOverlayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        baseSpeedMps = intent?.getDoubleExtra(MockLocationService.EXTRA_SPEED_MPS, 1.4) ?: 1.4
+        if (intent?.hasExtra(MockLocationService.EXTRA_SPEED_MPS) == true) {
+            baseSpeedMps = intent.getDoubleExtra(MockLocationService.EXTRA_SPEED_MPS, baseSpeedMps)
+        }
         if (joystickView == null) {
             showJoystick()
         }

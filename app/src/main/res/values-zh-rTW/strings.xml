@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MockWalker 模擬步行</string>
+    <string name="map_hint">點擊地圖：第 1 次設「起點」，第 2 次設「終點」（自動沿馬路規劃）</string>
+    <string name="start_point_label">起點：%.5f, %.5f</string>
+    <string name="end_point_label">終點：%.5f, %.5f</string>
+    <string name="end_not_set">終點：尚未選取</string>
+    <string name="hint_speed_kmh">步行速度 (km/h)</string>
+    <string name="btn_dev_options">1. 開啟開發者選項（指定模擬定位 App）</string>
+    <string name="btn_plan_walk">2. 沿馬路行走（起點 → 終點）</string>
+    <string name="btn_fixed_walk">3. 固定方向持續行走</string>
+    <string name="btn_load_gpx">4. 載入 GPX 軌跡行走</string>
+    <string name="btn_joystick_show">5. 開啟浮動視窗搖桿</string>
+    <string name="btn_joystick_hide">5. 關閉浮動視窗搖桿</string>
+    <string name="btn_stop">停止模擬定位</string>
+    <string name="heading_format">目前方向：%1$s (%2$d°)</string>
+    <string name="dir_n">北</string>
+    <string name="dir_e">東</string>
+    <string name="dir_s">南</string>
+    <string name="dir_w">西</string>
+    <string name="marker_start">起點</string>
+    <string name="marker_end">終點</string>
+    <string name="toast_start_set">已設定起點</string>
+    <string name="toast_end_set_routing">已設定終點，正在規劃馬路路線…</string>
+    <string name="toast_select_end_first">請先在地圖上點擊設定終點</string>
+    <string name="toast_route_ready">馬路路線規劃完成（共 %1$d 個節點）</string>
+    <string name="toast_route_fallback">無法連線至 OSRM，改用起終點直線行走</string>
+    <string name="toast_fixed_started">已開始固定方向行走</string>
+    <string name="toast_gpx_loaded">已載入 GPX（共 %1$d 點）並開始行走</string>
+    <string name="toast_gpx_invalid">GPX 航點不足（至少需要 2 點）</string>
+    <string name="toast_stopped">已停止模擬定位</string>
+    <string name="notif_channel_name">GPS 模擬定位服務</string>
+    <string name="notif_walking_speed">模擬行走中：%1$.2f m/s</string>
+    <string name="notif_walking_detail">模擬行走中：%1$.2f m/s | 方向 %2$d°</string>
+</resources>

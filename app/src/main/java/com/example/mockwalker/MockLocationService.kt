@@ -88,7 +88,7 @@ class MockLocationService : Service() {
                     routeWalker = null
                 }
 
-                startForeground(1001, buildNotification("Mock walking: ${"%.2f".format(speedMps)} m/s"))
+                startForeground(1001, buildNotification(getString(R.string.notif_walking_speed, speedMps)))
                 setupTestProvider()
                 if (!isRunning) {
                     isRunning = true
@@ -104,11 +104,13 @@ class MockLocationService : Service() {
                 if (intent.hasExtra(EXTRA_BEARING)) {
                     bearingDeg = intent.getDoubleExtra(EXTRA_BEARING, bearingDeg)
                 }
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(
-                    1001,
-                    buildNotification("Mock walking: ${"%.2f".format(speedMps)} m/s | ${bearingDeg.toInt()}°")
-                )
+                if (isRunning) {
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    nm.notify(
+                        1001,
+                        buildNotification(getString(R.string.notif_walking_detail, speedMps, bearingDeg.toInt()))
+                    )
+                }
             }
 
             ACTION_STOP -> {
@@ -162,6 +164,12 @@ class MockLocationService : Service() {
         } catch (_: SecurityException) {
             stopMocking()
         }
+
+        sendBroadcast(Intent(ACTION_LOCATION_TICK).apply {
+            setPackage(packageName)
+            putExtra(EXTRA_LAT, lat)
+            putExtra(EXTRA_LNG, lng)
+        })
     }
 
     private fun stopMocking() {
@@ -201,7 +209,7 @@ class MockLocationService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "GPS Mock Service",
+                getString(R.string.notif_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             )
             val manager = getSystemService(NotificationManager::class.java)
@@ -211,7 +219,7 @@ class MockLocationService : Service() {
 
     private fun buildNotification(text: String): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("MockWalker")
+            .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)
@@ -230,6 +238,7 @@ class MockLocationService : Service() {
         const val ACTION_START = "ACTION_START"
         const val ACTION_UPDATE = "ACTION_UPDATE"
         const val ACTION_STOP = "ACTION_STOP"
+        const val ACTION_LOCATION_TICK = "ACTION_LOCATION_TICK"
         const val EXTRA_LAT = "EXTRA_LAT"
         const val EXTRA_LNG = "EXTRA_LNG"
         const val EXTRA_SPEED_MPS = "EXTRA_SPEED_MPS"
