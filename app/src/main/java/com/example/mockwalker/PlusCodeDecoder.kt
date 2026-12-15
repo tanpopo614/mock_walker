@@ -34,7 +34,7 @@ object PlusCodeDecoder {
         val raw = input.trim()
         if (raw.isEmpty() || !raw.contains(SEPARATOR)) return null
 
-        val tokens = raw.split(Regex("\s+"), limit = 2)
+        val tokens = raw.split(Regex("\\s+"), limit = 2)
         val candidateCode = tokens[0].uppercase(Locale.US)
         val localityPart = if (tokens.size > 1) tokens[1].trim() else ""
 
