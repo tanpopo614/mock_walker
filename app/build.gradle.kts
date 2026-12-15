@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.mockwalker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "2.1"
+        versionCode = 10
+        versionName = "2.3"
     }
 
     buildTypes {

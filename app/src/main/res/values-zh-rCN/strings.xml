@@ -28,4 +28,5 @@
     <string name="notif_channel_name">GPS 模拟定位服务</string>
     <string name="notif_walking_speed">模拟行走中：%1$.2f m/s</string>
     <string name="notif_walking_detail">模拟行走中：%1$.2f m/s | 方向 %2$d°</string>
+    <string name="notif_holding_dest">已到达目的地，维持坐标：%1$.6f, %2$.6f</string>
 </resources>

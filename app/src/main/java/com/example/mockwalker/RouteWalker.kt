@@ -15,6 +15,7 @@ class RouteWalker(waypoints: List<LatLngPoint>) {
     private val points: List<LatLngPoint> = if (waypoints.size >= 2) waypoints else emptyList()
     private var segmentIndex = 0
     private var segmentProgressMeters = 0.0
+    private var lastBearing: Float = 0f
 
     val hasRoute: Boolean
         get() = points.size >= 2
@@ -22,11 +23,18 @@ class RouteWalker(waypoints: List<LatLngPoint>) {
     val isFinished: Boolean
         get() = segmentIndex >= points.size - 1
 
+    val destinationPoint: LatLngPoint?
+        get() = points.lastOrNull()
+
     fun step(distanceMeters: Double): Pair<LatLngPoint, Float>? {
-        if (!hasRoute || isFinished) return null
+        if (!hasRoute) return null
+
+        if (isFinished) {
+            return Pair(points.last(), lastBearing)
+        }
 
         var remaining = distanceMeters
-        var currentBearing = 0f
+        var currentBearing = lastBearing
 
         while (remaining > 0.0 && segmentIndex < points.size - 1) {
             val start = points[segmentIndex]
@@ -41,6 +49,7 @@ class RouteWalker(waypoints: List<LatLngPoint>) {
 
             val leftInSeg = segLen - segmentProgressMeters
             currentBearing = bearingDeg(start, end).toFloat()
+            lastBearing = currentBearing
 
             if (remaining < leftInSeg) {
                 segmentProgressMeters += remaining

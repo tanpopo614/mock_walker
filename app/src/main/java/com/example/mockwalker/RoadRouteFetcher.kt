@@ -21,7 +21,7 @@ object RoadRouteFetcher {
 
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "MockWalker/1.4 (Android; contact@example.com)")
+            setRequestProperty("User-Agent", "MockWalker/2.3 (Android; contact@example.com)")
             connectTimeout = 8000
             readTimeout = 8000
         }

@@ -26,6 +26,8 @@ class MockLocationService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var isRunning = false
     private var providerReady = false
+    private var holdingDestination = false
+    private var lastHoldingNotified = false
 
     private var currentLat = 25.033964
     private var currentLng = 121.564468
@@ -47,13 +49,27 @@ class MockLocationService : Service() {
                     currentLat = stepResult.first.lat
                     currentLng = stepResult.first.lng
                     bearingDeg = stepResult.second.toDouble()
-                    pushMockLocation(currentLat, currentLng, speedMps.toFloat(), bearingDeg.toFloat())
                 }
                 if (walker.isFinished) {
-                    isRunning = false
-                    return
+                    holdingDestination = true
+                    walker.destinationPoint?.let { dest ->
+                        currentLat = dest.lat
+                        currentLng = dest.lng
+                    }
+                    pushMockLocation(currentLat, currentLng, 0f, bearingDeg.toFloat())
+                    if (!lastHoldingNotified) {
+                        lastHoldingNotified = true
+                        updateNotificationText(
+                            getString(R.string.notif_holding_dest, currentLat, currentLng)
+                        )
+                    }
+                } else {
+                    holdingDestination = false
+                    lastHoldingNotified = false
+                    pushMockLocation(currentLat, currentLng, speedMps.toFloat(), bearingDeg.toFloat())
                 }
             } else {
+                holdingDestination = false
                 val nextPos = movePoint(currentLat, currentLng, distanceMeters, bearingDeg)
                 currentLat = nextPos.first
                 currentLng = nextPos.second
@@ -73,6 +89,8 @@ class MockLocationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
+                holdingDestination = false
+                lastHoldingNotified = false
                 currentLat = intent.getDoubleExtra(EXTRA_LAT, currentLat)
                 currentLng = intent.getDoubleExtra(EXTRA_LNG, currentLng)
                 speedMps = intent.getDoubleExtra(EXTRA_SPEED_MPS, 1.4)
@@ -109,15 +127,10 @@ class MockLocationService : Service() {
                 if (intent.hasExtra(EXTRA_BEARING)) {
                     bearingDeg = intent.getDoubleExtra(EXTRA_BEARING, bearingDeg)
                 }
-                if (isRunning) {
-                    try {
-                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                        nm?.notify(
-                            1001,
-                            buildNotification(getString(R.string.notif_walking_detail, speedMps, bearingDeg.toInt()))
-                        )
-                    } catch (_: Exception) {
-                    }
+                if (isRunning && !holdingDestination) {
+                    updateNotificationText(
+                        getString(R.string.notif_walking_detail, speedMps, bearingDeg.toInt())
+                    )
                 }
             }
 
@@ -127,6 +140,14 @@ class MockLocationService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    private fun updateNotificationText(text: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.notify(1001, buildNotification(text))
+        } catch (_: Exception) {
+        }
     }
 
     private fun setupTestProvider(): Boolean {
@@ -188,6 +209,8 @@ class MockLocationService : Service() {
 
     private fun stopMocking() {
         isRunning = false
+        holdingDestination = false
+        lastHoldingNotified = false
         handler.removeCallbacks(tickRunnable)
         val lm = locationManager ?: return
         try {

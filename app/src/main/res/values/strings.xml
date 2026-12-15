@@ -28,4 +28,5 @@
     <string name="notif_channel_name">GPS Mock Service</string>
     <string name="notif_walking_speed">Mock walking: %1$.2f m/s</string>
     <string name="notif_walking_detail">Mock walking: %1$.2f m/s | %2$d°</string>
+    <string name="notif_holding_dest">Holding destination: %.6f, %.6f</string>
 </resources>
