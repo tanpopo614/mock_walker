@@ -26,10 +26,8 @@ class MainActivity : AppCompatActivity() {
     private var joystickActive = false
     private var isInitializingInputs = true
 
-    private lateinit var etStartLat: EditText
-    private lateinit var etStartLng: EditText
-    private lateinit var etEndLat: EditText
-    private lateinit var etEndLng: EditText
+    private lateinit var etStartPlace: EditText
+    private lateinit var etEndPlace: EditText
     private lateinit var etSpeedKmh: EditText
 
     private val networkExecutor = Executors.newSingleThreadExecutor()
@@ -78,43 +76,27 @@ class MainActivity : AppCompatActivity() {
             setPadding(48, 64, 48, 64)
         }
 
-        val signedDecimalInput = InputType.TYPE_CLASS_NUMBER or
-            InputType.TYPE_NUMBER_FLAG_DECIMAL or
-            InputType.TYPE_NUMBER_FLAG_SIGNED
-
-        val coordWatcher = object : TextWatcher {
+        val placeWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 if (!isInitializingInputs) {
-                    saveCurrentCoordinates()
+                    savePlaces()
                 }
             }
         }
 
-        etStartLat = EditText(this).apply {
-            hint = getString(R.string.hint_start_lat)
-            inputType = signedDecimalInput
-            setText(loadSavedStartLat())
-            addTextChangedListener(coordWatcher)
+        etStartPlace = EditText(this).apply {
+            hint = getString(R.string.hint_start_place)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setText(loadSavedStartPlace())
+            addTextChangedListener(placeWatcher)
         }
-        etStartLng = EditText(this).apply {
-            hint = getString(R.string.hint_start_lng)
-            inputType = signedDecimalInput
-            setText(loadSavedStartLng())
-            addTextChangedListener(coordWatcher)
-        }
-        etEndLat = EditText(this).apply {
-            hint = getString(R.string.hint_end_lat)
-            inputType = signedDecimalInput
-            setText(loadSavedEndLat())
-            addTextChangedListener(coordWatcher)
-        }
-        etEndLng = EditText(this).apply {
-            hint = getString(R.string.hint_end_lng)
-            inputType = signedDecimalInput
-            setText(loadSavedEndLng())
-            addTextChangedListener(coordWatcher)
+        etEndPlace = EditText(this).apply {
+            hint = getString(R.string.hint_end_place)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setText(loadSavedEndPlace())
+            addTextChangedListener(placeWatcher)
         }
 
         etSpeedKmh = EditText(this).apply {
@@ -191,33 +173,19 @@ class MainActivity : AppCompatActivity() {
         val btnPlanWalk = Button(this).apply {
             text = getString(R.string.btn_plan_walk)
             setOnClickListener {
-                saveCurrentCoordinates()
-                val sLat = etStartLat.text.toString().toDoubleOrNull() ?: loadSavedStartLat().toDoubleOrNull() ?: 25.033964
-                val sLng = etStartLng.text.toString().toDoubleOrNull() ?: loadSavedStartLng().toDoubleOrNull() ?: 121.564468
-                val eLat = etEndLat.text.toString().toDoubleOrNull() ?: loadSavedEndLat().toDoubleOrNull() ?: 25.036500
-                val eLng = etEndLng.text.toString().toDoubleOrNull() ?: loadSavedEndLng().toDoubleOrNull() ?: 121.567000
-                startRoadWalkFromTwoPoints(sLat, sLng, eLat, eLng)
+                savePlaces()
+                val startQuery = etStartPlace.text.toString().trim()
+                val endQuery = etEndPlace.text.toString().trim()
+                startRoadWalkByPlaceNames(startQuery, endQuery)
             }
         }
 
         val btnStartFixed = Button(this).apply {
             text = getString(R.string.btn_fixed_walk)
             setOnClickListener {
-                saveCurrentCoordinates()
-                val lat = etStartLat.text.toString().toDoubleOrNull() ?: loadSavedStartLat().toDoubleOrNull() ?: 25.033964
-                val lng = etStartLng.text.toString().toDoubleOrNull() ?: loadSavedStartLng().toDoubleOrNull() ?: 121.564468
-                try {
-                    val intent = Intent(this@MainActivity, MockLocationService::class.java).apply {
-                        action = MockLocationService.ACTION_START
-                        putExtra(MockLocationService.EXTRA_LAT, lat)
-                        putExtra(MockLocationService.EXTRA_LNG, lng)
-                        putExtra(MockLocationService.EXTRA_SPEED_MPS, getSpeedKmh() / 3.6)
-                        putExtra(MockLocationService.EXTRA_BEARING, currentBearing)
-                    }
-                    ContextCompat.startForegroundService(this@MainActivity, intent)
-                    Toast.makeText(this@MainActivity, getString(R.string.toast_fixed_started), Toast.LENGTH_SHORT).show()
-                } catch (_: Exception) {
-                }
+                savePlaces()
+                val startQuery = etStartPlace.text.toString().trim()
+                startFixedWalkByPlaceName(startQuery)
             }
         }
 
@@ -270,10 +238,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        layout.addView(etStartLat)
-        layout.addView(etStartLng)
-        layout.addView(etEndLat)
-        layout.addView(etEndLng)
+        layout.addView(etStartPlace)
+        layout.addView(etEndPlace)
         layout.addView(etSpeedKmh)
         layout.addView(tvDirection)
         layout.addView(dirRow)
@@ -290,21 +256,81 @@ class MainActivity : AppCompatActivity() {
         requestRuntimePermissions()
     }
 
-    private fun startRoadWalkFromTwoPoints(
-        startLat: Double,
-        startLng: Double,
-        endLat: Double,
-        endLng: Double
-    ) {
+    private fun startFixedWalkByPlaceName(placeQuery: String) {
+        if (placeQuery.isEmpty()) {
+            Toast.makeText(this, getString(R.string.toast_place_not_found), Toast.LENGTH_SHORT).show()
+            return
+        }
         val speedMps = getSpeedKmh() / 3.6
-        Toast.makeText(this, getString(R.string.toast_routing), Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.toast_geocoding), Toast.LENGTH_SHORT).show()
 
         networkExecutor.execute {
+            val pt = PlaceGeocoder.searchFirstPoint(placeQuery)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (pt == null) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.toast_place_not_found),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val intent = Intent(this@MainActivity, MockLocationService::class.java).apply {
+                        action = MockLocationService.ACTION_START
+                        putExtra(MockLocationService.EXTRA_LAT, pt.lat)
+                        putExtra(MockLocationService.EXTRA_LNG, pt.lng)
+                        putExtra(MockLocationService.EXTRA_SPEED_MPS, speedMps)
+                        putExtra(MockLocationService.EXTRA_BEARING, currentBearing)
+                    }
+                    ContextCompat.startForegroundService(this@MainActivity, intent)
+                    Toast.makeText(this@MainActivity, getString(R.string.toast_fixed_started), Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun startRoadWalkByPlaceNames(startQuery: String, endQuery: String) {
+        if (startQuery.isEmpty() || endQuery.isEmpty()) {
+            Toast.makeText(this, getString(R.string.toast_place_not_found), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val speedMps = getSpeedKmh() / 3.6
+        Toast.makeText(this, getString(R.string.toast_geocoding), Toast.LENGTH_SHORT).show()
+
+        networkExecutor.execute {
+            val startPt = PlaceGeocoder.searchFirstPoint(startQuery)
+            val endPt = PlaceGeocoder.searchFirstPoint(endQuery)
+
+            if (startPt == null || endPt == null) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.toast_place_not_found),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return@execute
+            }
+
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.toast_routing),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+
             val roadPts = RoadRouteFetcher.fetchRoutePoints(
-                startLat = startLat,
-                startLng = startLng,
-                endLat = endLat,
-                endLng = endLng,
+                startLat = startPt.lat,
+                startLng = startPt.lng,
+                endLat = endPt.lat,
+                endLng = endPt.lng,
                 profile = "foot"
             )
 
@@ -312,10 +338,7 @@ class MainActivity : AppCompatActivity() {
             val finalPts = if (useRoad) {
                 roadPts
             } else {
-                listOf(
-                    LatLngPoint(startLat, startLng),
-                    LatLngPoint(endLat, endLng)
-                )
+                listOf(startPt, endPt)
             }
 
             runOnUiThread {
@@ -353,30 +376,20 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun saveCurrentCoordinates() {
-        val sLat = etStartLat.text.toString().trim()
-        val sLng = etStartLng.text.toString().trim()
-        val eLat = etEndLat.text.toString().trim()
-        val eLng = etEndLng.text.toString().trim()
+    private fun savePlaces() {
+        val sPlace = etStartPlace.text.toString().trim()
+        val ePlace = etEndPlace.text.toString().trim()
         walkerPrefs.edit()
-            .putString(KEY_START_LAT, sLat)
-            .putString(KEY_START_LNG, sLng)
-            .putString(KEY_END_LAT, eLat)
-            .putString(KEY_END_LNG, eLng)
+            .putString(KEY_START_PLACE, sPlace)
+            .putString(KEY_END_PLACE, ePlace)
             .apply()
     }
 
-    private fun loadSavedStartLat(): String =
-        walkerPrefs.getString(KEY_START_LAT, "25.033964") ?: "25.033964"
+    private fun loadSavedStartPlace(): String =
+        walkerPrefs.getString(KEY_START_PLACE, "秀朗國小") ?: "秀朗國小"
 
-    private fun loadSavedStartLng(): String =
-        walkerPrefs.getString(KEY_START_LNG, "121.564468") ?: "121.564468"
-
-    private fun loadSavedEndLat(): String =
-        walkerPrefs.getString(KEY_END_LAT, "25.036500") ?: "25.036500"
-
-    private fun loadSavedEndLng(): String =
-        walkerPrefs.getString(KEY_END_LNG, "121.567000") ?: "121.567000"
+    private fun loadSavedEndPlace(): String =
+        walkerPrefs.getString(KEY_END_PLACE, "樂華夜市") ?: "樂華夜市"
 
     private fun loadSavedSpeedText(): String =
         walkerPrefs.getString(KEY_SPEED_KMH, "5.0") ?: "5.0"
@@ -403,9 +416,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val KEY_SPEED_KMH = "speed_kmh"
-        private const val KEY_START_LAT = "start_lat"
-        private const val KEY_START_LNG = "start_lng"
-        private const val KEY_END_LAT = "end_lat"
-        private const val KEY_END_LNG = "end_lng"
+        private const val KEY_START_PLACE = "start_place"
+        private const val KEY_END_PLACE = "end_place"
     }
 }

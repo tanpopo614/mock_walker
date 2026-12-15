@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MockWalker</string>
-    <string name="hint_start_lat">Start Latitude</string>
-    <string name="hint_start_lng">Start Longitude</string>
-    <string name="hint_end_lat">End Latitude (for road walk)</string>
-    <string name="hint_end_lng">End Longitude (for road walk)</string>
+    <string name="hint_start_place">Start Place (e.g., Xiulang Elementary School)</string>
+    <string name="hint_end_place">End Place (e.g., Lehua Night Market)</string>
     <string name="hint_speed_kmh">Speed (km/h)</string>
     <string name="btn_dev_options">1. Developer Options (Select Mock App)</string>
     <string name="btn_plan_walk">2. Walk Along Road (Start -> End)</string>
@@ -18,6 +16,8 @@
     <string name="dir_e">E</string>
     <string name="dir_s">S</string>
     <string name="dir_w">W</string>
+    <string name="toast_geocoding">Looking up place coordinates…</string>
+    <string name="toast_place_not_found">Place not found, check name or network</string>
     <string name="toast_routing">Fetching road route via OSRM…</string>
     <string name="toast_route_ready">Road walk started (%1$d road nodes)</string>
     <string name="toast_route_fallback">OSRM unreachable, walking straight line</string>
