@@ -103,20 +103,16 @@ class MainActivity : AppCompatActivity() {
         @Suppress("DEPRECATION")
         val osmConfig = Configuration.getInstance()
         osmConfig.load(applicationContext, PreferenceManager.getDefaultSharedPreferences(applicationContext))
-        osmConfig.userAgentValue = "MockWalker/1.4 (Android; contact@example.com)"
+        osmConfig.userAgentValue = "MockWalker/1.5 (Android; contact@example.com)"
 
-        val cartoPositronSource = object : XYTileSource(
-            "CartoLight",
+        val freeOsmSource = object : XYTileSource(
+            "PublicOSM",
             0,
             19,
             256,
             ".png",
-            arrayOf(
-                "https://a.basemaps.cartocdn.com/light_all/",
-                "https://b.basemaps.cartocdn.com/light_all/",
-                "https://c.basemaps.cartocdn.com/light_all/"
-            ),
-            "© OpenStreetMap contributors © CARTO"
+            arrayOf("https://tile.openstreetmap.org/"),
+            "© OpenStreetMap contributors"
         ) {}
 
         val rootLayout = LinearLayout(this).apply {
@@ -124,7 +120,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         mapView = MapView(this).apply {
-            setTileSource(cartoPositronSource)
+            setTileSource(freeOsmSource)
             setMultiTouchControls(true)
             controller.setZoom(16.0)
             controller.setCenter(startPoint)
