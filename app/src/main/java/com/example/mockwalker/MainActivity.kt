@@ -24,6 +24,7 @@ class MainActivity : AppCompatActivity() {
 
     private var currentBearing = 0.0
     private var joystickActive = false
+    private var isInitializingInputs = true
 
     private lateinit var etStartLat: EditText
     private lateinit var etStartLng: EditText
@@ -45,21 +46,25 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            contentResolver.openInputStream(uri)?.use { stream ->
-                val pts = RouteWalker.parseGpx(stream)
-                if (pts.size >= 2) {
-                    val speedMps = getSpeedKmh() / 3.6
-                    val intent = Intent(this, MockLocationService::class.java).apply {
-                        action = MockLocationService.ACTION_START
-                        putExtra(MockLocationService.EXTRA_ROUTE_LATS, pts.map { it.lat }.toDoubleArray())
-                        putExtra(MockLocationService.EXTRA_ROUTE_LNGS, pts.map { it.lng }.toDoubleArray())
-                        putExtra(MockLocationService.EXTRA_SPEED_MPS, speedMps)
+            try {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    val pts = RouteWalker.parseGpx(stream)
+                    if (pts.size >= 2) {
+                        val speedMps = getSpeedKmh() / 3.6
+                        val intent = Intent(this, MockLocationService::class.java).apply {
+                            action = MockLocationService.ACTION_START
+                            putExtra(MockLocationService.EXTRA_ROUTE_LATS, pts.map { it.lat }.toDoubleArray())
+                            putExtra(MockLocationService.EXTRA_ROUTE_LNGS, pts.map { it.lng }.toDoubleArray())
+                            putExtra(MockLocationService.EXTRA_SPEED_MPS, speedMps)
+                        }
+                        ContextCompat.startForegroundService(this, intent)
+                        Toast.makeText(this, getString(R.string.toast_gpx_loaded, pts.size), Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this, getString(R.string.toast_gpx_invalid), Toast.LENGTH_SHORT).show()
                     }
-                    ContextCompat.startForegroundService(this, intent)
-                    Toast.makeText(this, getString(R.string.toast_gpx_loaded, pts.size), Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(this, getString(R.string.toast_gpx_invalid), Toast.LENGTH_SHORT).show()
                 }
+            } catch (_: Exception) {
+                Toast.makeText(this, getString(R.string.toast_gpx_invalid), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -77,25 +82,39 @@ class MainActivity : AppCompatActivity() {
             InputType.TYPE_NUMBER_FLAG_DECIMAL or
             InputType.TYPE_NUMBER_FLAG_SIGNED
 
+        val coordWatcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!isInitializingInputs) {
+                    saveCurrentCoordinates()
+                }
+            }
+        }
+
         etStartLat = EditText(this).apply {
             hint = getString(R.string.hint_start_lat)
             inputType = signedDecimalInput
-            setText("25.033964")
+            setText(loadSavedStartLat())
+            addTextChangedListener(coordWatcher)
         }
         etStartLng = EditText(this).apply {
             hint = getString(R.string.hint_start_lng)
             inputType = signedDecimalInput
-            setText("121.564468")
+            setText(loadSavedStartLng())
+            addTextChangedListener(coordWatcher)
         }
         etEndLat = EditText(this).apply {
             hint = getString(R.string.hint_end_lat)
             inputType = signedDecimalInput
-            setText("25.036500")
+            setText(loadSavedEndLat())
+            addTextChangedListener(coordWatcher)
         }
         etEndLng = EditText(this).apply {
             hint = getString(R.string.hint_end_lng)
             inputType = signedDecimalInput
-            setText("121.567000")
+            setText(loadSavedEndLng())
+            addTextChangedListener(coordWatcher)
         }
 
         etSpeedKmh = EditText(this).apply {
@@ -106,24 +125,30 @@ class MainActivity : AppCompatActivity() {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
+                    if (isInitializingInputs) return
                     val raw = s?.toString().orEmpty()
                     val parsed = raw.toDoubleOrNull()
                     if (parsed != null && parsed >= 0.0) {
                         walkerPrefs.edit().putString(KEY_SPEED_KMH, raw).apply()
                         val speedMps = parsed / 3.6
-                        startService(Intent(this@MainActivity, MockLocationService::class.java).apply {
-                            action = MockLocationService.ACTION_UPDATE
-                            putExtra(MockLocationService.EXTRA_SPEED_MPS, speedMps)
-                        })
-                        if (joystickActive) {
-                            startService(Intent(this@MainActivity, JoystickOverlayService::class.java).apply {
+                        try {
+                            startService(Intent(this@MainActivity, MockLocationService::class.java).apply {
+                                action = MockLocationService.ACTION_UPDATE
                                 putExtra(MockLocationService.EXTRA_SPEED_MPS, speedMps)
                             })
+                            if (joystickActive) {
+                                startService(Intent(this@MainActivity, JoystickOverlayService::class.java).apply {
+                                    putExtra(MockLocationService.EXTRA_SPEED_MPS, speedMps)
+                                })
+                            }
+                        } catch (_: Exception) {
                         }
                     }
                 }
             })
         }
+
+        isInitializingInputs = false
 
         val tvDirection = TextView(this).apply {
             text = getString(R.string.heading_format, getString(R.string.dir_n), 0)
@@ -141,11 +166,14 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     currentBearing = deg
                     tvDirection.text = getString(R.string.heading_format, getString(labelRes), degInt)
-                    startService(Intent(this@MainActivity, MockLocationService::class.java).apply {
-                        action = MockLocationService.ACTION_UPDATE
-                        putExtra(MockLocationService.EXTRA_BEARING, currentBearing)
-                        putExtra(MockLocationService.EXTRA_SPEED_MPS, getSpeedKmh() / 3.6)
-                    })
+                    try {
+                        startService(Intent(this@MainActivity, MockLocationService::class.java).apply {
+                            action = MockLocationService.ACTION_UPDATE
+                            putExtra(MockLocationService.EXTRA_BEARING, currentBearing)
+                            putExtra(MockLocationService.EXTRA_SPEED_MPS, getSpeedKmh() / 3.6)
+                        })
+                    } catch (_: Exception) {
+                    }
                 }
             })
         }
@@ -153,17 +181,21 @@ class MainActivity : AppCompatActivity() {
         val btnDevOptions = Button(this).apply {
             text = getString(R.string.btn_dev_options)
             setOnClickListener {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                } catch (_: Exception) {
+                }
             }
         }
 
         val btnPlanWalk = Button(this).apply {
             text = getString(R.string.btn_plan_walk)
             setOnClickListener {
-                val sLat = etStartLat.text.toString().toDoubleOrNull() ?: 25.033964
-                val sLng = etStartLng.text.toString().toDoubleOrNull() ?: 121.564468
-                val eLat = etEndLat.text.toString().toDoubleOrNull() ?: 25.036500
-                val eLng = etEndLng.text.toString().toDoubleOrNull() ?: 121.567000
+                saveCurrentCoordinates()
+                val sLat = etStartLat.text.toString().toDoubleOrNull() ?: loadSavedStartLat().toDoubleOrNull() ?: 25.033964
+                val sLng = etStartLng.text.toString().toDoubleOrNull() ?: loadSavedStartLng().toDoubleOrNull() ?: 121.564468
+                val eLat = etEndLat.text.toString().toDoubleOrNull() ?: loadSavedEndLat().toDoubleOrNull() ?: 25.036500
+                val eLng = etEndLng.text.toString().toDoubleOrNull() ?: loadSavedEndLng().toDoubleOrNull() ?: 121.567000
                 startRoadWalkFromTwoPoints(sLat, sLng, eLat, eLng)
             }
         }
@@ -171,46 +203,56 @@ class MainActivity : AppCompatActivity() {
         val btnStartFixed = Button(this).apply {
             text = getString(R.string.btn_fixed_walk)
             setOnClickListener {
-                val lat = etStartLat.text.toString().toDoubleOrNull() ?: 25.033964
-                val lng = etStartLng.text.toString().toDoubleOrNull() ?: 121.564468
-                val intent = Intent(this@MainActivity, MockLocationService::class.java).apply {
-                    action = MockLocationService.ACTION_START
-                    putExtra(MockLocationService.EXTRA_LAT, lat)
-                    putExtra(MockLocationService.EXTRA_LNG, lng)
-                    putExtra(MockLocationService.EXTRA_SPEED_MPS, getSpeedKmh() / 3.6)
-                    putExtra(MockLocationService.EXTRA_BEARING, currentBearing)
+                saveCurrentCoordinates()
+                val lat = etStartLat.text.toString().toDoubleOrNull() ?: loadSavedStartLat().toDoubleOrNull() ?: 25.033964
+                val lng = etStartLng.text.toString().toDoubleOrNull() ?: loadSavedStartLng().toDoubleOrNull() ?: 121.564468
+                try {
+                    val intent = Intent(this@MainActivity, MockLocationService::class.java).apply {
+                        action = MockLocationService.ACTION_START
+                        putExtra(MockLocationService.EXTRA_LAT, lat)
+                        putExtra(MockLocationService.EXTRA_LNG, lng)
+                        putExtra(MockLocationService.EXTRA_SPEED_MPS, getSpeedKmh() / 3.6)
+                        putExtra(MockLocationService.EXTRA_BEARING, currentBearing)
+                    }
+                    ContextCompat.startForegroundService(this@MainActivity, intent)
+                    Toast.makeText(this@MainActivity, getString(R.string.toast_fixed_started), Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
                 }
-                ContextCompat.startForegroundService(this@MainActivity, intent)
-                Toast.makeText(this@MainActivity, getString(R.string.toast_fixed_started), Toast.LENGTH_SHORT).show()
             }
         }
 
         val btnPickGpx = Button(this).apply {
             text = getString(R.string.btn_load_gpx)
             setOnClickListener {
-                gpxPicker.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "*/*"))
+                try {
+                    gpxPicker.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "*/*"))
+                } catch (_: Exception) {
+                }
             }
         }
 
         val btnJoystick = Button(this).apply {
             text = getString(R.string.btn_joystick_show)
             setOnClickListener {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this@MainActivity)) {
-                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
-                    return@setOnClickListener
-                }
-                if (!joystickActive) {
-                    startService(Intent(this@MainActivity, JoystickOverlayService::class.java).apply {
-                        putExtra(MockLocationService.EXTRA_SPEED_MPS, getSpeedKmh() / 3.6)
-                    })
-                    joystickActive = true
-                    text = getString(R.string.btn_joystick_hide)
-                } else {
-                    startService(Intent(this@MainActivity, JoystickOverlayService::class.java).apply {
-                        action = JoystickOverlayService.ACTION_STOP_OVERLAY
-                    })
-                    joystickActive = false
-                    text = getString(R.string.btn_joystick_show)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this@MainActivity)) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                        return@setOnClickListener
+                    }
+                    if (!joystickActive) {
+                        startService(Intent(this@MainActivity, JoystickOverlayService::class.java).apply {
+                            putExtra(MockLocationService.EXTRA_SPEED_MPS, getSpeedKmh() / 3.6)
+                        })
+                        joystickActive = true
+                        text = getString(R.string.btn_joystick_hide)
+                    } else {
+                        startService(Intent(this@MainActivity, JoystickOverlayService::class.java).apply {
+                            action = JoystickOverlayService.ACTION_STOP_OVERLAY
+                        })
+                        joystickActive = false
+                        text = getString(R.string.btn_joystick_show)
+                    }
+                } catch (_: Exception) {
                 }
             }
         }
@@ -218,10 +260,13 @@ class MainActivity : AppCompatActivity() {
         val btnStop = Button(this).apply {
             text = getString(R.string.btn_stop)
             setOnClickListener {
-                startService(Intent(this@MainActivity, MockLocationService::class.java).apply {
-                    action = MockLocationService.ACTION_STOP
-                })
-                Toast.makeText(this@MainActivity, getString(R.string.toast_stopped), Toast.LENGTH_SHORT).show()
+                try {
+                    startService(Intent(this@MainActivity, MockLocationService::class.java).apply {
+                        action = MockLocationService.ACTION_STOP
+                    })
+                    Toast.makeText(this@MainActivity, getString(R.string.toast_stopped), Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                }
             }
         }
 
@@ -274,26 +319,30 @@ class MainActivity : AppCompatActivity() {
             }
 
             runOnUiThread {
-                val intent = Intent(this@MainActivity, MockLocationService::class.java).apply {
-                    action = MockLocationService.ACTION_START
-                    putExtra(MockLocationService.EXTRA_ROUTE_LATS, finalPts.map { it.lat }.toDoubleArray())
-                    putExtra(MockLocationService.EXTRA_ROUTE_LNGS, finalPts.map { it.lng }.toDoubleArray())
-                    putExtra(MockLocationService.EXTRA_SPEED_MPS, speedMps)
-                }
-                ContextCompat.startForegroundService(this@MainActivity, intent)
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                try {
+                    val intent = Intent(this@MainActivity, MockLocationService::class.java).apply {
+                        action = MockLocationService.ACTION_START
+                        putExtra(MockLocationService.EXTRA_ROUTE_LATS, finalPts.map { it.lat }.toDoubleArray())
+                        putExtra(MockLocationService.EXTRA_ROUTE_LNGS, finalPts.map { it.lng }.toDoubleArray())
+                        putExtra(MockLocationService.EXTRA_SPEED_MPS, speedMps)
+                    }
+                    ContextCompat.startForegroundService(this@MainActivity, intent)
 
-                if (useRoad) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        getString(R.string.toast_route_ready, finalPts.size),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    Toast.makeText(
-                        this@MainActivity,
-                        getString(R.string.toast_route_fallback),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    if (useRoad) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            getString(R.string.toast_route_ready, finalPts.size),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            this@MainActivity,
+                            getString(R.string.toast_route_fallback),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                } catch (_: Exception) {
                 }
             }
         }
@@ -304,9 +353,33 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun loadSavedSpeedText(): String {
-        return walkerPrefs.getString(KEY_SPEED_KMH, "5.0") ?: "5.0"
+    private fun saveCurrentCoordinates() {
+        val sLat = etStartLat.text.toString().trim()
+        val sLng = etStartLng.text.toString().trim()
+        val eLat = etEndLat.text.toString().trim()
+        val eLng = etEndLng.text.toString().trim()
+        walkerPrefs.edit()
+            .putString(KEY_START_LAT, sLat)
+            .putString(KEY_START_LNG, sLng)
+            .putString(KEY_END_LAT, eLat)
+            .putString(KEY_END_LNG, eLng)
+            .apply()
     }
+
+    private fun loadSavedStartLat(): String =
+        walkerPrefs.getString(KEY_START_LAT, "25.033964") ?: "25.033964"
+
+    private fun loadSavedStartLng(): String =
+        walkerPrefs.getString(KEY_START_LNG, "121.564468") ?: "121.564468"
+
+    private fun loadSavedEndLat(): String =
+        walkerPrefs.getString(KEY_END_LAT, "25.036500") ?: "25.036500"
+
+    private fun loadSavedEndLng(): String =
+        walkerPrefs.getString(KEY_END_LNG, "121.567000") ?: "121.567000"
+
+    private fun loadSavedSpeedText(): String =
+        walkerPrefs.getString(KEY_SPEED_KMH, "5.0") ?: "5.0"
 
     private fun getSpeedKmh(): Double {
         return etSpeedKmh.text.toString().toDoubleOrNull()?.coerceAtLeast(0.0)
@@ -315,17 +388,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestRuntimePermissions() {
-        val perms = mutableListOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        try {
+            val perms = mutableListOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                perms.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            permissionLauncher.launch(perms.toTypedArray())
+        } catch (_: Exception) {
         }
-        permissionLauncher.launch(perms.toTypedArray())
     }
 
     companion object {
         private const val KEY_SPEED_KMH = "speed_kmh"
+        private const val KEY_START_LAT = "start_lat"
+        private const val KEY_START_LNG = "start_lng"
+        private const val KEY_END_LAT = "end_lat"
+        private const val KEY_END_LNG = "end_lng"
     }
 }

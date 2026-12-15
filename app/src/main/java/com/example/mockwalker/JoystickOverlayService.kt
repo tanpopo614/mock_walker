@@ -21,7 +21,7 @@ import kotlin.math.sin
 
 class JoystickOverlayService : Service() {
 
-    private lateinit var windowManager: WindowManager
+    private var windowManager: WindowManager? = null
     private var joystickView: View? = null
     private var baseSpeedMps = 1.4
 
@@ -40,7 +40,8 @@ class JoystickOverlayService : Service() {
     }
 
     private fun showJoystick() {
-        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
+        windowManager = wm
         val sizePx = 320
 
         val params = WindowManager.LayoutParams(
@@ -115,13 +116,16 @@ class JoystickOverlayService : Service() {
                         val ratio = (clampedDist / r).coerceIn(0f, 1f).toDouble()
                         val targetSpeed = baseSpeedMps * ratio
 
-                        startService(
-                            Intent(this@JoystickOverlayService, MockLocationService::class.java).apply {
-                                action = MockLocationService.ACTION_UPDATE
-                                putExtra(MockLocationService.EXTRA_BEARING, compassBearing)
-                                putExtra(MockLocationService.EXTRA_SPEED_MPS, targetSpeed)
-                            }
-                        )
+                        try {
+                            startService(
+                                Intent(this@JoystickOverlayService, MockLocationService::class.java).apply {
+                                    action = MockLocationService.ACTION_UPDATE
+                                    putExtra(MockLocationService.EXTRA_BEARING, compassBearing)
+                                    putExtra(MockLocationService.EXTRA_SPEED_MPS, targetSpeed)
+                                }
+                            )
+                        } catch (_: Exception) {
+                        }
                         return true
                     }
 
@@ -129,12 +133,15 @@ class JoystickOverlayService : Service() {
                         knobX = cx
                         knobY = cy
                         invalidate()
-                        startService(
-                            Intent(this@JoystickOverlayService, MockLocationService::class.java).apply {
-                                action = MockLocationService.ACTION_UPDATE
-                                putExtra(MockLocationService.EXTRA_SPEED_MPS, 0.0)
-                            }
-                        )
+                        try {
+                            startService(
+                                Intent(this@JoystickOverlayService, MockLocationService::class.java).apply {
+                                    action = MockLocationService.ACTION_UPDATE
+                                    putExtra(MockLocationService.EXTRA_SPEED_MPS, 0.0)
+                                }
+                            )
+                        } catch (_: Exception) {
+                        }
                         return true
                     }
                 }
@@ -142,13 +149,20 @@ class JoystickOverlayService : Service() {
             }
         }
 
-        joystickView = view
-        windowManager.addView(view, params)
+        try {
+            wm.addView(view, params)
+            joystickView = view
+        } catch (_: Exception) {
+            joystickView = null
+        }
     }
 
     override fun onDestroy() {
         joystickView?.let {
-            windowManager.removeView(it)
+            try {
+                windowManager?.removeView(it)
+            } catch (_: Exception) {
+            }
             joystickView = null
         }
         super.onDestroy()

@@ -22,9 +22,10 @@ import kotlin.math.sin
 
 class MockLocationService : Service() {
 
-    private lateinit var locationManager: LocationManager
+    private var locationManager: LocationManager? = null
     private val handler = Handler(Looper.getMainLooper())
     private var isRunning = false
+    private var providerReady = false
 
     private var currentLat = 25.033964
     private var currentLng = 121.564468
@@ -65,7 +66,7 @@ class MockLocationService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        locationManager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         createNotificationChannel()
     }
 
@@ -88,8 +89,12 @@ class MockLocationService : Service() {
                     routeWalker = null
                 }
 
-                startForeground(1001, buildNotification(getString(R.string.notif_walking_speed, speedMps)))
-                setupTestProvider()
+                try {
+                    startForeground(1001, buildNotification(getString(R.string.notif_walking_speed, speedMps)))
+                } catch (_: Exception) {
+                }
+
+                providerReady = setupTestProvider()
                 if (!isRunning) {
                     isRunning = true
                     handler.removeCallbacks(tickRunnable)
@@ -105,11 +110,14 @@ class MockLocationService : Service() {
                     bearingDeg = intent.getDoubleExtra(EXTRA_BEARING, bearingDeg)
                 }
                 if (isRunning) {
-                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    nm.notify(
-                        1001,
-                        buildNotification(getString(R.string.notif_walking_detail, speedMps, bearingDeg.toInt()))
-                    )
+                    try {
+                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        nm?.notify(
+                            1001,
+                            buildNotification(getString(R.string.notif_walking_detail, speedMps, bearingDeg.toInt()))
+                        )
+                    } catch (_: Exception) {
+                    }
                 }
             }
 
@@ -121,34 +129,45 @@ class MockLocationService : Service() {
         return START_STICKY
     }
 
-    private fun setupTestProvider() {
+    private fun setupTestProvider(): Boolean {
+        val lm = locationManager ?: return false
         val provider = LocationManager.GPS_PROVIDER
-        try {
-            locationManager.removeTestProvider(provider)
-        } catch (_: Exception) {
-        }
+        return try {
+            try {
+                lm.removeTestProvider(provider)
+            } catch (_: Exception) {
+            }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            locationManager.addTestProvider(
-                provider,
-                false, false, false, false,
-                true, true, true,
-                ProviderProperties.POWER_USAGE_LOW,
-                ProviderProperties.ACCURACY_FINE
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            locationManager.addTestProvider(
-                provider,
-                false, false, false, false,
-                true, true, true,
-                1, 1
-            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                lm.addTestProvider(
+                    provider,
+                    false, false, false, false,
+                    true, true, true,
+                    ProviderProperties.POWER_USAGE_LOW,
+                    ProviderProperties.ACCURACY_FINE
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                lm.addTestProvider(
+                    provider,
+                    false, false, false, false,
+                    true, true, true,
+                    1, 1
+                )
+            }
+            lm.setTestProviderEnabled(provider, true)
+            true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: Exception) {
+            false
         }
-        locationManager.setTestProviderEnabled(provider, true)
     }
 
     private fun pushMockLocation(lat: Double, lng: Double, speed: Float, bearing: Float) {
+        val lm = locationManager ?: return
+        if (!providerReady) return
+
         val mockLocation = Location(LocationManager.GPS_PROVIDER).apply {
             latitude = lat
             longitude = lng
@@ -160,20 +179,23 @@ class MockLocationService : Service() {
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
         }
         try {
-            locationManager.setTestProviderLocation(LocationManager.GPS_PROVIDER, mockLocation)
+            lm.setTestProviderLocation(LocationManager.GPS_PROVIDER, mockLocation)
         } catch (_: SecurityException) {
-            stopMocking()
+            providerReady = false
+        } catch (_: Exception) {
         }
     }
 
     private fun stopMocking() {
         isRunning = false
         handler.removeCallbacks(tickRunnable)
+        val lm = locationManager ?: return
         try {
-            locationManager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false)
-            locationManager.removeTestProvider(LocationManager.GPS_PROVIDER)
+            lm.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false)
+            lm.removeTestProvider(LocationManager.GPS_PROVIDER)
         } catch (_: Exception) {
         }
+        providerReady = false
     }
 
     private fun movePoint(
@@ -201,13 +223,16 @@ class MockLocationService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.notif_channel_name),
-                NotificationManager.IMPORTANCE_LOW
-            )
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+            try {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.notif_channel_name),
+                    NotificationManager.IMPORTANCE_LOW
+                )
+                val manager = getSystemService(NotificationManager::class.java)
+                manager?.createNotificationChannel(channel)
+            } catch (_: Exception) {
+            }
         }
     }
 
