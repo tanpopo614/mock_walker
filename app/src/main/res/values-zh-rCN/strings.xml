@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MockWalker 模拟步行</string>
-    <string name="map_hint">点击地图：第 1 次设“起点”，第 2 次设“终点”（自动沿道路规划）</string>
-    <string name="start_point_label">起点：%.5f, %.5f</string>
-    <string name="end_point_label">终点：%.5f, %.5f</string>
-    <string name="end_not_set">终点：尚未选择</string>
+    <string name="hint_start_lat">起点纬度 (Start Lat)</string>
+    <string name="hint_start_lng">起点经度 (Start Lng)</string>
+    <string name="hint_end_lat">终点纬度 (End Lat，沿道路行走)</string>
+    <string name="hint_end_lng">终点经度 (End Lng，沿道路行走)</string>
     <string name="hint_speed_kmh">步行速度 (km/h)</string>
     <string name="btn_dev_options">1. 打开开发者选项（选择模拟位置应用）</string>
     <string name="btn_plan_walk">2. 沿道路行走（起点 → 终点）</string>
@@ -18,12 +18,8 @@
     <string name="dir_e">东</string>
     <string name="dir_s">南</string>
     <string name="dir_w">西</string>
-    <string name="marker_start">起点</string>
-    <string name="marker_end">终点</string>
-    <string name="toast_start_set">已设置起点</string>
-    <string name="toast_end_set_routing">已设置终点，正在规划道路路线…</string>
-    <string name="toast_select_end_first">请先在地图上点击选择终点</string>
-    <string name="toast_route_ready">道路路线规划完成（共 %1$d 个节点）</string>
+    <string name="toast_routing">正在规划起终点之间的道路路线…</string>
+    <string name="toast_route_ready">已开始沿道路行走（共 %1$d 个道路节点）</string>
     <string name="toast_route_fallback">无法连接 OSRM，改用起终点直线行走</string>
     <string name="toast_fixed_started">已开始固定方向行走</string>
     <string name="toast_gpx_loaded">已加载 GPX（共 %1$d 点）并开始行走</string>

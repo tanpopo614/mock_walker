@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MockWalker</string>
-    <string name="map_hint">Tap map: 1st tap = Start, 2nd tap = End (auto road route)</string>
-    <string name="start_point_label">Start: %.5f, %.5f</string>
-    <string name="end_point_label">End: %.5f, %.5f</string>
-    <string name="end_not_set">End: Not selected</string>
+    <string name="hint_start_lat">Start Latitude</string>
+    <string name="hint_start_lng">Start Longitude</string>
+    <string name="hint_end_lat">End Latitude (for road walk)</string>
+    <string name="hint_end_lng">End Longitude (for road walk)</string>
     <string name="hint_speed_kmh">Speed (km/h)</string>
     <string name="btn_dev_options">1. Developer Options (Select Mock App)</string>
     <string name="btn_plan_walk">2. Walk Along Road (Start -> End)</string>
@@ -18,13 +18,9 @@
     <string name="dir_e">E</string>
     <string name="dir_s">S</string>
     <string name="dir_w">W</string>
-    <string name="marker_start">Start</string>
-    <string name="marker_end">End</string>
-    <string name="toast_start_set">Start point set</string>
-    <string name="toast_end_set_routing">End point set, fetching road route…</string>
-    <string name="toast_select_end_first">Please tap the map to select an end point first</string>
-    <string name="toast_route_ready">Road route ready (%1$d waypoints)</string>
-    <string name="toast_route_fallback">OSRM unreachable, using straight line</string>
+    <string name="toast_routing">Fetching road route via OSRM…</string>
+    <string name="toast_route_ready">Road walk started (%1$d road nodes)</string>
+    <string name="toast_route_fallback">OSRM unreachable, walking straight line</string>
     <string name="toast_fixed_started">Fixed-heading walk started</string>
     <string name="toast_gpx_loaded">GPX loaded (%1$d points)</string>
     <string name="toast_gpx_invalid">GPX requires at least 2 points</string>

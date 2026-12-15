@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.mockwalker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 8
+        versionName = "2.1"
     }
 
     buildTypes {
@@ -40,5 +40,4 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.activity:activity-ktx:1.9.1")
-    implementation("org.osmdroid:osmdroid-android:6.1.18")
 }

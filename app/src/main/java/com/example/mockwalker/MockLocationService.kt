@@ -164,12 +164,6 @@ class MockLocationService : Service() {
         } catch (_: SecurityException) {
             stopMocking()
         }
-
-        sendBroadcast(Intent(ACTION_LOCATION_TICK).apply {
-            setPackage(packageName)
-            putExtra(EXTRA_LAT, lat)
-            putExtra(EXTRA_LNG, lng)
-        })
     }
 
     private fun stopMocking() {
@@ -238,7 +232,6 @@ class MockLocationService : Service() {
         const val ACTION_START = "ACTION_START"
         const val ACTION_UPDATE = "ACTION_UPDATE"
         const val ACTION_STOP = "ACTION_STOP"
-        const val ACTION_LOCATION_TICK = "ACTION_LOCATION_TICK"
         const val EXTRA_LAT = "EXTRA_LAT"
         const val EXTRA_LNG = "EXTRA_LNG"
         const val EXTRA_SPEED_MPS = "EXTRA_SPEED_MPS"

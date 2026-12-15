@@ -1,14 +1,10 @@
 package com.example.mockwalker
 
 import android.Manifest
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.preference.PreferenceManager
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
@@ -22,50 +18,23 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import org.osmdroid.config.Configuration
-import org.osmdroid.events.MapEventsReceiver
-import org.osmdroid.tileprovider.tilesource.XYTileSource
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.MapEventsOverlay
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polyline
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private var currentBearing = 0.0
     private var joystickActive = false
-    private var tapSelectsEnd = false
 
-    private var startPoint = GeoPoint(25.033964, 121.564468)
-    private var endPoint: GeoPoint? = null
-    private var plannedRoute: List<LatLngPoint> = emptyList()
-
-    private lateinit var mapView: MapView
-    private var startMarker: Marker? = null
-    private var endMarker: Marker? = null
-    private var currentMarker: Marker? = null
-    private var routeLine: Polyline? = null
-
-    private lateinit var tvStartCoord: TextView
-    private lateinit var tvEndCoord: TextView
+    private lateinit var etStartLat: EditText
+    private lateinit var etStartLng: EditText
+    private lateinit var etEndLat: EditText
+    private lateinit var etEndLng: EditText
     private lateinit var etSpeedKmh: EditText
 
     private val networkExecutor = Executors.newSingleThreadExecutor()
 
     private val walkerPrefs by lazy {
         getSharedPreferences("mock_walker_prefs", Context.MODE_PRIVATE)
-    }
-
-    private val locationTickReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == MockLocationService.ACTION_LOCATION_TICK) {
-                val lat = intent.getDoubleExtra(MockLocationService.EXTRA_LAT, startPoint.latitude)
-                val lng = intent.getDoubleExtra(MockLocationService.EXTRA_LNG, startPoint.longitude)
-                updateCurrentMarker(GeoPoint(lat, lng))
-            }
-        }
     }
 
     private val permissionLauncher = registerForActivityResult(
@@ -79,8 +48,6 @@ class MainActivity : AppCompatActivity() {
             contentResolver.openInputStream(uri)?.use { stream ->
                 val pts = RouteWalker.parseGpx(stream)
                 if (pts.size >= 2) {
-                    plannedRoute = pts
-                    drawRouteOnMap(pts)
                     val speedMps = getSpeedKmh() / 3.6
                     val intent = Intent(this, MockLocationService::class.java).apply {
                         action = MockLocationService.ACTION_START
@@ -100,59 +67,35 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        @Suppress("DEPRECATION")
-        val osmConfig = Configuration.getInstance()
-        osmConfig.load(applicationContext, PreferenceManager.getDefaultSharedPreferences(applicationContext))
-        osmConfig.userAgentValue = "MockWalker/1.5 (Android; contact@example.com)"
-
-        val freeOsmSource = object : XYTileSource(
-            "PublicOSM",
-            0,
-            19,
-            256,
-            ".png",
-            arrayOf("https://tile.openstreetmap.org/"),
-            "© OpenStreetMap contributors"
-        ) {}
-
-        val rootLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        mapView = MapView(this).apply {
-            setTileSource(freeOsmSource)
-            setMultiTouchControls(true)
-            controller.setZoom(16.0)
-            controller.setCenter(startPoint)
-        }
-
-        val mapParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            0,
-            1.15f
-        )
-        rootLayout.addView(mapView, mapParams)
-
         val scrollView = ScrollView(this)
-        val scrollParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            0,
-            1.0f
-        )
-        val controls = LinearLayout(this).apply {
+        val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(36, 24, 36, 36)
+            setPadding(48, 64, 48, 64)
         }
 
-        val tvMapHint = TextView(this).apply {
-            text = getString(R.string.map_hint)
-            textSize = 13f
+        val signedDecimalInput = InputType.TYPE_CLASS_NUMBER or
+            InputType.TYPE_NUMBER_FLAG_DECIMAL or
+            InputType.TYPE_NUMBER_FLAG_SIGNED
+
+        etStartLat = EditText(this).apply {
+            hint = getString(R.string.hint_start_lat)
+            inputType = signedDecimalInput
+            setText("25.033964")
         }
-        tvStartCoord = TextView(this).apply {
-            text = getString(R.string.start_point_label, startPoint.latitude, startPoint.longitude)
+        etStartLng = EditText(this).apply {
+            hint = getString(R.string.hint_start_lng)
+            inputType = signedDecimalInput
+            setText("121.564468")
         }
-        tvEndCoord = TextView(this).apply {
-            text = getString(R.string.end_not_set)
+        etEndLat = EditText(this).apply {
+            hint = getString(R.string.hint_end_lat)
+            inputType = signedDecimalInput
+            setText("25.036500")
+        }
+        etEndLng = EditText(this).apply {
+            hint = getString(R.string.hint_end_lng)
+            inputType = signedDecimalInput
+            setText("121.567000")
         }
 
         etSpeedKmh = EditText(this).apply {
@@ -217,30 +160,23 @@ class MainActivity : AppCompatActivity() {
         val btnPlanWalk = Button(this).apply {
             text = getString(R.string.btn_plan_walk)
             setOnClickListener {
-                val end = endPoint
-                if (end == null) {
-                    Toast.makeText(this@MainActivity, getString(R.string.toast_select_end_first), Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                val pts = if (plannedRoute.size >= 2) {
-                    plannedRoute
-                } else {
-                    listOf(
-                        LatLngPoint(startPoint.latitude, startPoint.longitude),
-                        LatLngPoint(end.latitude, end.longitude)
-                    )
-                }
-                startRouteWalk(pts)
+                val sLat = etStartLat.text.toString().toDoubleOrNull() ?: 25.033964
+                val sLng = etStartLng.text.toString().toDoubleOrNull() ?: 121.564468
+                val eLat = etEndLat.text.toString().toDoubleOrNull() ?: 25.036500
+                val eLng = etEndLng.text.toString().toDoubleOrNull() ?: 121.567000
+                startRoadWalkFromTwoPoints(sLat, sLng, eLat, eLng)
             }
         }
 
         val btnStartFixed = Button(this).apply {
             text = getString(R.string.btn_fixed_walk)
             setOnClickListener {
+                val lat = etStartLat.text.toString().toDoubleOrNull() ?: 25.033964
+                val lng = etStartLng.text.toString().toDoubleOrNull() ?: 121.564468
                 val intent = Intent(this@MainActivity, MockLocationService::class.java).apply {
                     action = MockLocationService.ACTION_START
-                    putExtra(MockLocationService.EXTRA_LAT, startPoint.latitude)
-                    putExtra(MockLocationService.EXTRA_LNG, startPoint.longitude)
+                    putExtra(MockLocationService.EXTRA_LAT, lat)
+                    putExtra(MockLocationService.EXTRA_LNG, lng)
                     putExtra(MockLocationService.EXTRA_SPEED_MPS, getSpeedKmh() / 3.6)
                     putExtra(MockLocationService.EXTRA_BEARING, currentBearing)
                 }
@@ -289,165 +225,78 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        controls.addView(tvMapHint)
-        controls.addView(tvStartCoord)
-        controls.addView(tvEndCoord)
-        controls.addView(etSpeedKmh)
-        controls.addView(tvDirection)
-        controls.addView(dirRow)
-        controls.addView(btnDevOptions)
-        controls.addView(btnPlanWalk)
-        controls.addView(btnStartFixed)
-        controls.addView(btnPickGpx)
-        controls.addView(btnJoystick)
-        controls.addView(btnStop)
+        layout.addView(etStartLat)
+        layout.addView(etStartLng)
+        layout.addView(etEndLat)
+        layout.addView(etEndLng)
+        layout.addView(etSpeedKmh)
+        layout.addView(tvDirection)
+        layout.addView(dirRow)
+        layout.addView(btnDevOptions)
+        layout.addView(btnPlanWalk)
+        layout.addView(btnStartFixed)
+        layout.addView(btnPickGpx)
+        layout.addView(btnJoystick)
+        layout.addView(btnStop)
 
-        scrollView.addView(controls)
-        rootLayout.addView(scrollView, scrollParams)
-        setContentView(rootLayout)
+        scrollView.addView(layout)
+        setContentView(scrollView)
 
-        setupMapOverlays()
-        updateStartMarker(startPoint)
         requestRuntimePermissions()
     }
 
-    private fun setupMapOverlays() {
-        val eventsReceiver = object : MapEventsReceiver {
-            override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
-                if (!tapSelectsEnd) {
-                    startPoint = p
-                    endPoint = null
-                    plannedRoute = emptyList()
-                    clearRouteLine()
-                    endMarker?.let { mapView.overlays.remove(it) }
-                    endMarker = null
-                    updateStartMarker(p)
-                    tvStartCoord.text = getString(R.string.start_point_label, p.latitude, p.longitude)
-                    tvEndCoord.text = getString(R.string.end_not_set)
-                    tapSelectsEnd = true
-                    Toast.makeText(this@MainActivity, getString(R.string.toast_start_set), Toast.LENGTH_SHORT).show()
-                } else {
-                    endPoint = p
-                    updateEndMarker(p)
-                    tvEndCoord.text = getString(R.string.end_point_label, p.latitude, p.longitude)
-                    tapSelectsEnd = false
-                    Toast.makeText(this@MainActivity, getString(R.string.toast_end_set_routing), Toast.LENGTH_SHORT).show()
-                    fetchAndPreviewRoadRoute(startPoint, p)
-                }
-                mapView.invalidate()
-                return true
-            }
+    private fun startRoadWalkFromTwoPoints(
+        startLat: Double,
+        startLng: Double,
+        endLat: Double,
+        endLng: Double
+    ) {
+        val speedMps = getSpeedKmh() / 3.6
+        Toast.makeText(this, getString(R.string.toast_routing), Toast.LENGTH_SHORT).show()
 
-            override fun longPressHelper(p: GeoPoint): Boolean = false
-        }
-        mapView.overlays.add(MapEventsOverlay(eventsReceiver))
-    }
-
-    private fun fetchAndPreviewRoadRoute(start: GeoPoint, end: GeoPoint) {
         networkExecutor.execute {
-            val pts = RoadRouteFetcher.fetchRoutePoints(
-                start.latitude,
-                start.longitude,
-                end.latitude,
-                end.longitude,
+            val roadPts = RoadRouteFetcher.fetchRoutePoints(
+                startLat = startLat,
+                startLng = startLng,
+                endLat = endLat,
+                endLng = endLng,
                 profile = "foot"
             )
+
+            val useRoad = roadPts.size >= 2
+            val finalPts = if (useRoad) {
+                roadPts
+            } else {
+                listOf(
+                    LatLngPoint(startLat, startLng),
+                    LatLngPoint(endLat, endLng)
+                )
+            }
+
             runOnUiThread {
-                if (pts.size >= 2) {
-                    plannedRoute = pts
-                    drawRouteOnMap(pts)
-                    Toast.makeText(this, getString(R.string.toast_route_ready, pts.size), Toast.LENGTH_SHORT).show()
+                val intent = Intent(this@MainActivity, MockLocationService::class.java).apply {
+                    action = MockLocationService.ACTION_START
+                    putExtra(MockLocationService.EXTRA_ROUTE_LATS, finalPts.map { it.lat }.toDoubleArray())
+                    putExtra(MockLocationService.EXTRA_ROUTE_LNGS, finalPts.map { it.lng }.toDoubleArray())
+                    putExtra(MockLocationService.EXTRA_SPEED_MPS, speedMps)
+                }
+                ContextCompat.startForegroundService(this@MainActivity, intent)
+
+                if (useRoad) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.toast_route_ready, finalPts.size),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 } else {
-                    plannedRoute = listOf(
-                        LatLngPoint(start.latitude, start.longitude),
-                        LatLngPoint(end.latitude, end.longitude)
-                    )
-                    drawRouteOnMap(plannedRoute)
-                    Toast.makeText(this, getString(R.string.toast_route_fallback), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.toast_route_fallback),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
-    }
-
-    private fun startRouteWalk(pts: List<LatLngPoint>) {
-        val intent = Intent(this, MockLocationService::class.java).apply {
-            action = MockLocationService.ACTION_START
-            putExtra(MockLocationService.EXTRA_ROUTE_LATS, pts.map { it.lat }.toDoubleArray())
-            putExtra(MockLocationService.EXTRA_ROUTE_LNGS, pts.map { it.lng }.toDoubleArray())
-            putExtra(MockLocationService.EXTRA_SPEED_MPS, getSpeedKmh() / 3.6)
-        }
-        ContextCompat.startForegroundService(this, intent)
-    }
-
-    private fun updateStartMarker(point: GeoPoint) {
-        if (startMarker == null) {
-            startMarker = Marker(mapView).apply {
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                title = getString(R.string.marker_start)
-            }
-            mapView.overlays.add(startMarker)
-        }
-        startMarker?.position = point
-        mapView.invalidate()
-    }
-
-    private fun updateEndMarker(point: GeoPoint) {
-        if (endMarker == null) {
-            endMarker = Marker(mapView).apply {
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                title = getString(R.string.marker_end)
-            }
-            mapView.overlays.add(endMarker)
-        }
-        endMarker?.position = point
-        mapView.invalidate()
-    }
-
-    private fun updateCurrentMarker(point: GeoPoint) {
-        if (currentMarker == null) {
-            currentMarker = Marker(mapView).apply {
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            }
-            mapView.overlays.add(currentMarker)
-        }
-        currentMarker?.position = point
-        mapView.invalidate()
-    }
-
-    private fun drawRouteOnMap(pts: List<LatLngPoint>) {
-        clearRouteLine()
-        val line = Polyline().apply {
-            outlinePaint.color = Color.parseColor("#1976D2")
-            outlinePaint.strokeWidth = 10f
-            setPoints(pts.map { GeoPoint(it.lat, it.lng) })
-        }
-        routeLine = line
-        mapView.overlays.add(line)
-        mapView.invalidate()
-    }
-
-    private fun clearRouteLine() {
-        routeLine?.let {
-            mapView.overlays.remove(it)
-            routeLine = null
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        mapView.onResume()
-        ContextCompat.registerReceiver(
-            this,
-            locationTickReceiver,
-            IntentFilter(MockLocationService.ACTION_LOCATION_TICK),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
-    }
-
-    override fun onPause() {
-        unregisterReceiver(locationTickReceiver)
-        mapView.onPause()
-        super.onPause()
     }
 
     override fun onDestroy() {

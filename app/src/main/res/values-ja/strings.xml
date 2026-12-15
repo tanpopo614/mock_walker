@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MockWalker</string>
-    <string name="map_hint">地図をタップ：1回目＝出発地、2回目＝目的地（道路ルート自動検索）</string>
-    <string name="start_point_label">出発地：%.5f, %.5f</string>
-    <string name="end_point_label">目的地：%.5f, %.5f</string>
-    <string name="end_not_set">目的地：未選択</string>
+    <string name="hint_start_lat">出発地 緯度</string>
+    <string name="hint_start_lng">出発地 経度</string>
+    <string name="hint_end_lat">目的地 緯度（道路ルート検索）</string>
+    <string name="hint_end_lng">目的地 経度（道路ルート検索）</string>
     <string name="hint_speed_kmh">歩行速度 (km/h)</string>
     <string name="btn_dev_options">1. 開発者向けオプション（仮の位置情報アプリ）</string>
     <string name="btn_plan_walk">2. 道路に沿って歩行（出発地 → 目的地）</string>
@@ -18,12 +18,8 @@
     <string name="dir_e">東</string>
     <string name="dir_s">南</string>
     <string name="dir_w">西</string>
-    <string name="marker_start">出発地</string>
-    <string name="marker_end">目的地</string>
-    <string name="toast_start_set">出発地を設定しました</string>
-    <string name="toast_end_set_routing">目的地を設定しました。道路ルートを検索中…</string>
-    <string name="toast_select_end_first">先に地図をタップして目的地を選択してください</string>
-    <string name="toast_route_ready">道路ルート準備完了（%1$d 地点）</string>
+    <string name="toast_routing">道路ルートを検索中…</string>
+    <string name="toast_route_ready">道路に沿って歩行開始（%1$d 地点）</string>
     <string name="toast_route_fallback">OSRM接続失敗のため直線ルートを使用します</string>
     <string name="toast_fixed_started">固定方向での歩行を開始しました</string>
     <string name="toast_gpx_loaded">GPXを読み込みました（%1$d 地点）</string>
