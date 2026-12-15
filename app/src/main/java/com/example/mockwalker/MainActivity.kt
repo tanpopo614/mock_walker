@@ -24,7 +24,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
@@ -101,15 +101,30 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         @Suppress("DEPRECATION")
-        Configuration.getInstance().load(applicationContext, PreferenceManager.getDefaultSharedPreferences(applicationContext))
-        Configuration.getInstance().userAgentValue = packageName
+        val osmConfig = Configuration.getInstance()
+        osmConfig.load(applicationContext, PreferenceManager.getDefaultSharedPreferences(applicationContext))
+        osmConfig.userAgentValue = "MockWalker/1.4 (Android; contact@example.com)"
+
+        val cartoPositronSource = object : XYTileSource(
+            "CartoLight",
+            0,
+            19,
+            256,
+            ".png",
+            arrayOf(
+                "https://a.basemaps.cartocdn.com/light_all/",
+                "https://b.basemaps.cartocdn.com/light_all/",
+                "https://c.basemaps.cartocdn.com/light_all/"
+            ),
+            "© OpenStreetMap contributors © CARTO"
+        ) {}
 
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
         mapView = MapView(this).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
+            setTileSource(cartoPositronSource)
             setMultiTouchControls(true)
             controller.setZoom(16.0)
             controller.setCenter(startPoint)
