@@ -102,7 +102,7 @@ class JoystickOverlayService : Service() {
                         val dy = event.y - cy
                         val dist = hypot(dx, dy)
                         val clampedDist = min(dist, r)
-                        val angleRad = atan2(dy, dx)
+                        val angleRad = atan2(dy, dx).toDouble()
 
                         knobX = cx + (clampedDist * cos(angleRad)).toFloat()
                         knobY = cy + (clampedDist * sin(angleRad)).toFloat()
@@ -110,7 +110,7 @@ class JoystickOverlayService : Service() {
 
                         val mathDeg = Math.toDegrees(angleRad)
                         val compassBearing = ((mathDeg + 90.0) + 360.0) % 360.0
-                        val ratio = (clampedDist / r).coerceIn(0.0, 1.0)
+                        val ratio = (clampedDist / r).coerceIn(0f, 1f).toDouble()
                         val targetSpeed = baseSpeedMps * ratio
 
                         startService(
