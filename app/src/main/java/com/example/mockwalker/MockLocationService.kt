@@ -30,6 +30,7 @@ class MockLocationService : Service() {
     private var holdingDestination = false
     private var lastHoldingNotified = false
     private var pushCounter = 0L
+    private var tickCounter = 0L
 
     private var currentLat = 25.033964
     private var currentLng = 121.564468
@@ -40,45 +41,63 @@ class MockLocationService : Service() {
 
     private val tickRunnable = object : Runnable {
         override fun run() {
-            if (!isRunning) return
+            if (!isRunning) {
+                Log.w(TAG, "tickRunnable exited because isRunning=false")
+                return
+            }
 
-            val distanceMeters = speedMps * (updateIntervalMs / 1000.0)
-            val walker = routeWalker
+            tickCounter++
+            try {
+                val distanceMeters = speedMps * (updateIntervalMs / 1000.0)
+                val walker = routeWalker
 
-            if (walker != null && walker.hasRoute) {
-                val stepResult = walker.step(distanceMeters)
-                if (stepResult != null) {
-                    currentLat = stepResult.first.lat
-                    currentLng = stepResult.first.lng
-                    bearingDeg = stepResult.second.toDouble()
-                }
-                if (walker.isFinished) {
-                    holdingDestination = true
-                    walker.destinationPoint?.let { dest ->
-                        currentLat = dest.lat
-                        currentLng = dest.lng
+                if (walker != null && walker.hasRoute) {
+                    val stepResult = walker.step(distanceMeters)
+                    if (stepResult != null) {
+                        currentLat = stepResult.first.lat
+                        currentLng = stepResult.first.lng
+                        bearingDeg = stepResult.second.toDouble()
                     }
-                    pushMockLocation(currentLat, currentLng, 0f, bearingDeg.toFloat())
-                    if (!lastHoldingNotified) {
-                        lastHoldingNotified = true
-                        updateNotificationText(
-                            getString(R.string.notif_holding_dest, currentLat, currentLng)
-                        )
+                    if (walker.isFinished) {
+                        holdingDestination = true
+                        walker.destinationPoint?.let { dest ->
+                            currentLat = dest.lat
+                            currentLng = dest.lng
+                        }
+                        pushMockLocation(currentLat, currentLng, 0f, bearingDeg.toFloat())
+                        if (!lastHoldingNotified) {
+                            lastHoldingNotified = true
+                            updateNotificationText(
+                                getString(R.string.notif_holding_dest, currentLat, currentLng)
+                            )
+                        }
+                    } else {
+                        holdingDestination = false
+                        lastHoldingNotified = false
+                        pushMockLocation(currentLat, currentLng, speedMps.toFloat(), bearingDeg.toFloat())
                     }
                 } else {
                     holdingDestination = false
-                    lastHoldingNotified = false
+                    val nextPos = movePoint(currentLat, currentLng, distanceMeters, bearingDeg)
+                    currentLat = nextPos.first
+                    currentLng = nextPos.second
                     pushMockLocation(currentLat, currentLng, speedMps.toFloat(), bearingDeg.toFloat())
                 }
-            } else {
-                holdingDestination = false
-                val nextPos = movePoint(currentLat, currentLng, distanceMeters, bearingDeg)
-                currentLat = nextPos.first
-                currentLng = nextPos.second
-                pushMockLocation(currentLat, currentLng, speedMps.toFloat(), bearingDeg.toFloat())
-            }
 
-            handler.postDelayed(this, updateIntervalMs)
+                if (tickCounter <= 5L || tickCounter % 20L == 0L) {
+                    Log.d(
+                        TAG,
+                        "tick #$tickCounter isRunning=$isRunning providerReady=$providerReady pushCount=$pushCounter pos=($currentLat, $currentLng)"
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "tickRunnable error at tick #$tickCounter: ${e.message}", e)
+            } finally {
+                if (isRunning) {
+                    handler.removeCallbacks(this)
+                    handler.postDelayed(this, updateIntervalMs)
+                }
+            }
         }
     }
 
@@ -86,14 +105,19 @@ class MockLocationService : Service() {
         super.onCreate()
         locationManager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         createNotificationChannel()
+        Log.i(TAG, "onCreate: locationManagerReady=${locationManager != null}")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        val action = intent?.action
+        Log.i(TAG, "onStartCommand action=$action startId=$startId")
+
+        when (action) {
             ACTION_START -> {
                 holdingDestination = false
                 lastHoldingNotified = false
                 pushCounter = 0L
+                tickCounter = 0L
                 currentLat = intent.getDoubleExtra(EXTRA_LAT, currentLat)
                 currentLng = intent.getDoubleExtra(EXTRA_LNG, currentLng)
                 speedMps = intent.getDoubleExtra(EXTRA_SPEED_MPS, 1.4)
@@ -119,11 +143,9 @@ class MockLocationService : Service() {
                 }
 
                 providerReady = setupTestProvider()
-                if (!isRunning) {
-                    isRunning = true
-                    handler.removeCallbacks(tickRunnable)
-                    handler.post(tickRunnable)
-                }
+                isRunning = true
+                handler.removeCallbacks(tickRunnable)
+                handler.post(tickRunnable)
             }
 
             ACTION_UPDATE -> {
@@ -158,14 +180,18 @@ class MockLocationService : Service() {
     }
 
     private fun setupTestProvider(): Boolean {
-        val lm = locationManager ?: return false
+        val lm = locationManager
+        if (lm == null) {
+            Log.e(TAG, "setupTestProvider: locationManager is null")
+            return false
+        }
         val provider = LocationManager.GPS_PROVIDER
-        return try {
-            try {
-                lm.removeTestProvider(provider)
-            } catch (_: Exception) {
-            }
+        try {
+            lm.removeTestProvider(provider)
+        } catch (_: Exception) {
+        }
 
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 lm.addTestProvider(
                     provider,
@@ -199,7 +225,12 @@ class MockLocationService : Service() {
         val lm = locationManager ?: return
         if (!providerReady) {
             providerReady = setupTestProvider()
-            if (!providerReady) return
+            if (!providerReady) {
+                if (tickCounter % 10L == 1L) {
+                    Log.w(TAG, "pushMockLocation skipped because providerReady=false (tick #$tickCounter)")
+                }
+                return
+            }
         }
 
         val mockLocation = Location(LocationManager.GPS_PROVIDER).apply {
@@ -222,11 +253,13 @@ class MockLocationService : Service() {
             providerReady = false
             Log.e(TAG, "SecurityException on setTestProviderLocation: ${e.message}", e)
         } catch (e: Exception) {
+            providerReady = false
             Log.e(TAG, "setTestProviderLocation failed: ${e.message}", e)
         }
     }
 
     private fun stopMocking() {
+        Log.i(TAG, "stopMocking called")
         isRunning = false
         holdingDestination = false
         lastHoldingNotified = false
