@@ -38,7 +38,9 @@ class MainActivity : AppCompatActivity() {
     private var currentEndLng: Double? = null
 
     private lateinit var etStartPlace: EditText
+    private lateinit var etStartLatLng: EditText
     private lateinit var etEndPlace: EditText
+    private lateinit var etEndLatLng: EditText
     private lateinit var etSpeedKmh: EditText
     private lateinit var slotSheetBody: LinearLayout
     private lateinit var btnToggleSlotSheet: Button
@@ -95,10 +97,10 @@ class MainActivity : AppCompatActivity() {
         }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 64, 48, 96)
+            setPadding(48, 56, 48, 96)
         }
 
-        val placeWatcher = object : TextWatcher {
+        val inputWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
@@ -112,17 +114,39 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val tvStartHeader = TextView(this).apply {
+            text = "起點（Plus Code／地名 或 經緯度 二擇一）"
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
         etStartPlace = EditText(this).apply {
             hint = getString(R.string.hint_start_place)
             inputType = InputType.TYPE_CLASS_TEXT
             setText(loadSavedStartPlace())
-            addTextChangedListener(placeWatcher)
+            addTextChangedListener(inputWatcher)
+        }
+        etStartLatLng = EditText(this).apply {
+            hint = "起點經緯度（選填，例：51.4648, -0.3678）"
+            inputType = InputType.TYPE_CLASS_TEXT
+            setText(loadSavedStartLatLng())
+            addTextChangedListener(inputWatcher)
+        }
+
+        val tvEndHeader = TextView(this).apply {
+            text = "終點（Plus Code／地名 或 經緯度 二擇一）"
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, 16, 0, 0)
         }
         etEndPlace = EditText(this).apply {
             hint = getString(R.string.hint_end_place)
             inputType = InputType.TYPE_CLASS_TEXT
             setText(loadSavedEndPlace())
-            addTextChangedListener(placeWatcher)
+            addTextChangedListener(inputWatcher)
+        }
+        etEndLatLng = EditText(this).apply {
+            hint = "終點經緯度（選填，例：51.4712, -0.3615）"
+            inputType = InputType.TYPE_CLASS_TEXT
+            setText(loadSavedEndLatLng())
+            addTextChangedListener(inputWatcher)
         }
 
         etSpeedKmh = EditText(this).apply {
@@ -200,9 +224,7 @@ class MainActivity : AppCompatActivity() {
             text = getString(R.string.btn_plan_walk)
             setOnClickListener {
                 savePlaces()
-                val startQuery = etStartPlace.text.toString().trim()
-                val endQuery = etEndPlace.text.toString().trim()
-                startRoadWalkByPlaceNames(startQuery, endQuery)
+                startRoadWalkFromInputs()
             }
         }
 
@@ -210,8 +232,7 @@ class MainActivity : AppCompatActivity() {
             text = getString(R.string.btn_fixed_walk)
             setOnClickListener {
                 savePlaces()
-                val startQuery = etStartPlace.text.toString().trim()
-                startFixedWalkByPlaceName(startQuery)
+                startFixedWalkFromInputs()
             }
         }
 
@@ -264,8 +285,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        layout.addView(tvStartHeader)
         layout.addView(etStartPlace)
+        layout.addView(etStartLatLng)
+        layout.addView(tvEndHeader)
         layout.addView(etEndPlace)
+        layout.addView(etEndLatLng)
         layout.addView(etSpeedKmh)
         layout.addView(tvDirection)
         layout.addView(dirRow)
@@ -348,16 +373,8 @@ class MainActivity : AppCompatActivity() {
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
 
-            val startSummary = if (slot.startLat != null && slot.startLng != null) {
-                "${slot.startRaw} (${formatCoord(slot.startLat)}, ${formatCoord(slot.startLng)})"
-            } else {
-                slot.startRaw.ifBlank { "未設定" }
-            }
-            val endSummary = if (slot.endLat != null && slot.endLng != null) {
-                "${slot.endRaw} (${formatCoord(slot.endLat)}, ${formatCoord(slot.endLng)})"
-            } else {
-                slot.endRaw.ifBlank { "未設定" }
-            }
+            val startSummary = buildEndpointSummary(slot.startRaw, slot.startLat, slot.startLng)
+            val endSummary = buildEndpointSummary(slot.endRaw, slot.endLat, slot.endLng)
 
             val tvDetail = TextView(this).apply {
                 text = "起點：$startSummary\n終點：$endSummary"
@@ -393,10 +410,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildEndpointSummary(rawText: String, lat: Double?, lng: Double?): String {
+        val coordText = if (lat != null && lng != null) "${formatCoord(lat)}, ${formatCoord(lng)}" else ""
+        return when {
+            rawText.isNotBlank() && coordText.isNotEmpty() -> "$rawText ($coordText)"
+            coordText.isNotEmpty() -> coordText
+            rawText.isNotBlank() -> rawText
+            else -> "未設定"
+        }
+    }
+
     private fun applySlotToInputsOnly(slot: RouteSlot) {
         isInitializingInputs = true
         etStartPlace.setText(slot.startRaw)
+        etStartLatLng.setText(
+            if (slot.startLat != null && slot.startLng != null) {
+                "${formatCoord(slot.startLat)}, ${formatCoord(slot.startLng)}"
+            } else {
+                ""
+            }
+        )
         etEndPlace.setText(slot.endRaw)
+        etEndLatLng.setText(
+            if (slot.endLat != null && slot.endLng != null) {
+                "${formatCoord(slot.endLat)}, ${formatCoord(slot.endLng)}"
+            } else {
+                ""
+            }
+        )
         isInitializingInputs = false
 
         currentStartLat = slot.startLat
@@ -428,11 +469,14 @@ class MainActivity : AppCompatActivity() {
             .setView(input)
             .setPositiveButton("儲存") { _, _ ->
                 val titleText = input.text.toString()
-                val sRaw = etStartPlace.text.toString().trim()
-                val eRaw = etEndPlace.text.toString().trim()
+                val sPlace = etStartPlace.text.toString().trim()
+                val sCoord = etStartLatLng.text.toString().trim()
+                val ePlace = etEndPlace.text.toString().trim()
+                val eCoord = etEndLatLng.text.toString().trim()
+
                 networkExecutor.execute {
-                    val sPt = resolvePoint(sRaw, currentStartLat, currentStartLng)
-                    val ePt = resolvePoint(eRaw, currentEndLat, currentEndLng)
+                    val sPt = resolveEndpoint(sPlace, sCoord, currentStartLat, currentStartLng)
+                    val ePt = resolveEndpoint(ePlace, eCoord, currentEndLat, currentEndLng)
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         currentStartLat = sPt?.lat
@@ -442,10 +486,10 @@ class MainActivity : AppCompatActivity() {
                         routeSlots = routeSlotStore.overwriteSlot(
                             slotIndex = slot.slot,
                             title = titleText,
-                            startRaw = sRaw,
+                            startRaw = sPlace,
                             startLat = sPt?.lat,
                             startLng = sPt?.lng,
-                            endRaw = eRaw,
+                            endRaw = ePlace,
                             endLat = ePt?.lat,
                             endLng = ePt?.lng
                         )
@@ -475,16 +519,38 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun resolvePoint(raw: String, cachedLat: Double?, cachedLng: Double?): LatLngPoint? {
-        if (cachedLat != null && cachedLng != null && raw.isNotEmpty()) {
+    /**
+     * 二擇一解析規則：
+     * 1. 若「經緯度輸入框」有合法 lat,lng，優先採用並跳過所有地名/Plus Code 查詢。
+     * 2. 否則若有有效快取座標則回傳，再不然用 Plus Code / 地名框解析。
+     */
+    private fun resolveEndpoint(
+        placeRaw: String,
+        latLngRaw: String,
+        cachedLat: Double?,
+        cachedLng: Double?
+    ): LatLngPoint? {
+        if (latLngRaw.isNotEmpty()) {
+            val direct = PlaceGeocoder.parseDirectLatLng(latLngRaw)
+            if (direct != null) {
+                Log.d(TAG, "Using direct lat,lng input '$latLngRaw' -> $direct")
+                return direct
+            } else {
+                Log.w(TAG, "Invalid lat,lng format: '$latLngRaw'")
+                return null
+            }
+        }
+        if (cachedLat != null && cachedLng != null && placeRaw.isNotEmpty()) {
             return LatLngPoint(cachedLat, cachedLng)
         }
-        if (raw.isEmpty()) return null
-        return PlaceGeocoder.searchFirstPoint(raw)
+        if (placeRaw.isEmpty()) return null
+        return PlaceGeocoder.searchFirstPoint(placeRaw)
     }
 
-    private fun startFixedWalkByPlaceName(placeQuery: String) {
-        if (placeQuery.isEmpty()) {
+    private fun startFixedWalkFromInputs() {
+        val sPlace = etStartPlace.text.toString().trim()
+        val sCoord = etStartLatLng.text.toString().trim()
+        if (sPlace.isEmpty() && sCoord.isEmpty()) {
             Toast.makeText(this, getString(R.string.toast_place_not_found), Toast.LENGTH_SHORT).show()
             return
         }
@@ -492,13 +558,13 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, getString(R.string.toast_geocoding), Toast.LENGTH_SHORT).show()
 
         networkExecutor.execute {
-            val pt = resolvePoint(placeQuery, currentStartLat, currentStartLng)
+            val pt = resolveEndpoint(sPlace, sCoord, currentStartLat, currentStartLng)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (pt == null) {
                     Toast.makeText(
                         this@MainActivity,
-                        getString(R.string.toast_place_not_found),
+                        "無法解析起點（請確認經緯度格式為 lat, lng 或完整 Plus Code）",
                         Toast.LENGTH_SHORT
                     ).show()
                     return@runOnUiThread
@@ -521,8 +587,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startRoadWalkByPlaceNames(startQuery: String, endQuery: String) {
-        if (startQuery.isEmpty() || endQuery.isEmpty()) {
+    private fun startRoadWalkFromInputs() {
+        val sPlace = etStartPlace.text.toString().trim()
+        val sCoord = etStartLatLng.text.toString().trim()
+        val ePlace = etEndPlace.text.toString().trim()
+        val eCoord = etEndLatLng.text.toString().trim()
+
+        if ((sPlace.isEmpty() && sCoord.isEmpty()) || (ePlace.isEmpty() && eCoord.isEmpty())) {
             Toast.makeText(this, getString(R.string.toast_place_not_found), Toast.LENGTH_SHORT).show()
             return
         }
@@ -530,17 +601,17 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, getString(R.string.toast_geocoding), Toast.LENGTH_SHORT).show()
 
         networkExecutor.execute {
-            val startPt = resolvePoint(startQuery, currentStartLat, currentStartLng)
-            val endPt = resolvePoint(endQuery, currentEndLat, currentEndLng)
+            val startPt = resolveEndpoint(sPlace, sCoord, currentStartLat, currentStartLng)
+            val endPt = resolveEndpoint(ePlace, eCoord, currentEndLat, currentEndLng)
 
-            Log.d(TAG, "Resolved start='$startQuery' -> $startPt, end='$endQuery' -> $endPt")
+            Log.d(TAG, "Resolved start=$startPt, end=$endPt")
 
             if (startPt == null || endPt == null) {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     Toast.makeText(
                         this@MainActivity,
-                        getString(R.string.toast_place_not_found),
+                        "無法解析起終點（請確認經緯度格式為 lat, lng 或完整 Plus Code）",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -609,7 +680,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun formatCoord(v: Double): String = String.format(Locale.US, "%.5f", v)
+    private fun formatCoord(v: Double): String = String.format(Locale.US, "%.6f", v)
 
     override fun onDestroy() {
         networkExecutor.shutdownNow()
@@ -617,19 +688,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun savePlaces() {
-        val sPlace = etStartPlace.text.toString().trim()
-        val ePlace = etEndPlace.text.toString().trim()
         walkerPrefs.edit()
-            .putString(KEY_START_PLACE, sPlace)
-            .putString(KEY_END_PLACE, ePlace)
+            .putString(KEY_START_PLACE, etStartPlace.text.toString().trim())
+            .putString(KEY_START_LATLNG, etStartLatLng.text.toString().trim())
+            .putString(KEY_END_PLACE, etEndPlace.text.toString().trim())
+            .putString(KEY_END_LATLNG, etEndLatLng.text.toString().trim())
             .apply()
     }
 
     private fun loadSavedStartPlace(): String =
         walkerPrefs.getString(KEY_START_PLACE, "7QQ3XGW9+5X") ?: "7QQ3XGW9+5X"
 
+    private fun loadSavedStartLatLng(): String =
+        walkerPrefs.getString(KEY_START_LATLNG, "") ?: ""
+
     private fun loadSavedEndPlace(): String =
         walkerPrefs.getString(KEY_END_PLACE, "7QQ32G56+9M") ?: "7QQ32G56+9M"
+
+    private fun loadSavedEndLatLng(): String =
+        walkerPrefs.getString(KEY_END_LATLNG, "") ?: ""
 
     private fun loadSavedSpeedText(): String =
         walkerPrefs.getString(KEY_SPEED_KMH, "5.0") ?: "5.0"
@@ -658,6 +735,8 @@ class MainActivity : AppCompatActivity() {
         private const val TAG = "MainActivity"
         private const val KEY_SPEED_KMH = "speed_kmh"
         private const val KEY_START_PLACE = "start_place"
+        private const val KEY_START_LATLNG = "start_latlng"
         private const val KEY_END_PLACE = "end_place"
+        private const val KEY_END_LATLNG = "end_latlng"
     }
 }
