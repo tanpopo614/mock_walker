@@ -9,13 +9,17 @@ import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.util.Log
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
@@ -25,10 +29,21 @@ class MainActivity : AppCompatActivity() {
     private var currentBearing = 0.0
     private var joystickActive = false
     private var isInitializingInputs = true
+    private var isSlotSheetExpanded = false
+
+    private var currentStartLat: Double? = null
+    private var currentStartLng: Double? = null
+    private var currentEndLat: Double? = null
+    private var currentEndLng: Double? = null
 
     private lateinit var etStartPlace: EditText
     private lateinit var etEndPlace: EditText
     private lateinit var etSpeedKmh: EditText
+    private lateinit var slotSheetBody: LinearLayout
+    private lateinit var btnToggleSlotSheet: Button
+
+    private val routeSlotStore by lazy { RouteSlotStore(this) }
+    private var routeSlots: List<RouteSlot> = emptyList()
 
     private val networkExecutor = Executors.newSingleThreadExecutor()
 
@@ -70,10 +85,16 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val scrollView = ScrollView(this)
+        routeSlots = routeSlotStore.loadSlots()
+
+        val rootContainer = FrameLayout(this)
+
+        val scrollView = ScrollView(this).apply {
+            setPadding(0, 0, 0, 140)
+        }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 64, 48, 64)
+            setPadding(48, 64, 48, 96)
         }
 
         val placeWatcher = object : TextWatcher {
@@ -81,6 +102,11 @@ class MainActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 if (!isInitializingInputs) {
+                    // 使用者手動修改文字時，清除舊解析座標，確保重算或存檔時重新同步
+                    currentStartLat = null
+                    currentStartLng = null
+                    currentEndLat = null
+                    currentEndLng = null
                     savePlaces()
                 }
             }
@@ -251,9 +277,224 @@ class MainActivity : AppCompatActivity() {
         layout.addView(btnStop)
 
         scrollView.addView(layout)
-        setContentView(scrollView)
+        rootContainer.addView(scrollView)
 
+        // 主畫面底部可展開抽屜／面板（固定 5 組行程槽位）
+        val bottomSheetPanel = buildBottomSlotSheet()
+        val sheetParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = android.view.Gravity.BOTTOM
+        }
+        rootContainer.addView(bottomSheetPanel, sheetParams)
+
+        setContentView(rootContainer)
         requestRuntimePermissions()
+    }
+
+    private fun buildBottomSlotSheet(): LinearLayout {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFFF4F6F9.toInt())
+            setPadding(32, 18, 32, 28)
+            elevation = 16f
+        }
+
+        btnToggleSlotSheet = Button(this).apply {
+            text = "已存路線槽位 (1～5) ▲ 點擊展開"
+            setOnClickListener {
+                isSlotSheetExpanded = !isSlotSheetExpanded
+                slotSheetBody.visibility = if (isSlotSheetExpanded) View.VISIBLE else View.GONE
+                btnToggleSlotSheet.text = if (isSlotSheetExpanded) {
+                    "已存路線槽位 (1～5) ▼ 點擊收合"
+                } else {
+                    "已存路線槽位 (1～5) ▲ 點擊展開"
+                }
+                if (isSlotSheetExpanded) {
+                    renderSlotRows()
+                }
+            }
+        }
+
+        slotSheetBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+
+        panel.addView(btnToggleSlotSheet)
+        panel.addView(slotSheetBody)
+        renderSlotRows()
+        return panel
+    }
+
+    private fun renderSlotRows() {
+        slotSheetBody.removeAllViews()
+        routeSlots.forEach { slot ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(0xFFFFFFFF.toInt())
+                setPadding(24, 18, 24, 18)
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = 12
+                }
+                layoutParams = lp
+            }
+
+            val tvTitle = TextView(this).apply {
+                text = "[槽位 ${slot.slot}] ${slot.title}"
+                textSize = 15f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+
+            val startSummary = if (slot.startLat != null && slot.startLng != null) {
+                "${slot.startRaw} (${formatCoord(slot.startLat)}, ${formatCoord(slot.startLng)})"
+            } else {
+                slot.startRaw.ifBlank { "未設定" }
+            }
+            val endSummary = if (slot.endLat != null && slot.endLng != null) {
+                "${slot.endRaw} (${formatCoord(slot.endLat)}, ${formatCoord(slot.endLng)})"
+            } else {
+                slot.endRaw.ifBlank { "未設定" }
+            }
+
+            val tvDetail = TextView(this).apply {
+                text = "起點：$startSummary\n終點：$endSummary"
+                textSize = 12f
+                setPadding(0, 6, 0, 10)
+            }
+
+            val actionRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+
+            val btnFillOnly = Button(this).apply {
+                text = "一鍵填入"
+                setOnClickListener {
+                    applySlotToInputsOnly(slot)
+                }
+            }
+
+            val btnSaveHere = Button(this).apply {
+                text = "存入此格"
+                setOnClickListener {
+                    showSaveSlotDialog(slot)
+                }
+            }
+
+            val btnRename = Button(this).apply {
+                text = "改名"
+                setOnClickListener {
+                    showRenameSlotDialog(slot)
+                }
+            }
+
+            actionRow.addView(btnFillOnly)
+            actionRow.addView(btnSaveHere)
+            actionRow.addView(btnRename)
+
+            card.addView(tvTitle)
+            card.addView(tvDetail)
+            card.addView(actionRow)
+            slotSheetBody.addView(card)
+        }
+    }
+
+    /**
+     * 一鍵填入：只同步起終點輸入框與座標狀態、清除舊路線與收合面板，不自動算路。
+     */
+    private fun applySlotToInputsOnly(slot: RouteSlot) {
+        isInitializingInputs = true
+        etStartPlace.setText(slot.startRaw)
+        etEndPlace.setText(slot.endRaw)
+        isInitializingInputs = false
+
+        currentStartLat = slot.startLat
+        currentStartLng = slot.startLng
+        currentEndLat = slot.endLat
+        currentEndLng = slot.endLng
+
+        savePlaces()
+
+        // 收合底部面板，等使用者手動按「重新計算路徑」
+        isSlotSheetExpanded = false
+        slotSheetBody.visibility = View.GONE
+        btnToggleSlotSheet.text = "已存路線槽位 (1～5) ▲ 點擊展開"
+
+        Toast.makeText(
+            this,
+            "已填入「${slot.title}」（請按重新計算路徑）",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun showSaveSlotDialog(slot: RouteSlot) {
+        val input = EditText(this).apply {
+            setText(slot.title)
+            hint = "輸入路線名稱"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("存入槽位 ${slot.slot}")
+            .setMessage("將目前起終點與座標存入此槽位：")
+            .setView(input)
+            .setPositiveButton("儲存") { _, _ ->
+                val titleText = input.text.toString()
+                val sRaw = etStartPlace.text.toString().trim()
+                val eRaw = etEndPlace.text.toString().trim()
+                networkExecutor.execute {
+                    val sPt = resolvePoint(sRaw, currentStartLat, currentStartLng)
+                    val ePt = resolvePoint(eRaw, currentEndLat, currentEndLng)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        currentStartLat = sPt?.lat
+                        currentStartLng = sPt?.lng
+                        currentEndLat = ePt?.lat
+                        currentEndLng = ePt?.lng
+                        routeSlots = routeSlotStore.overwriteSlot(
+                            slotIndex = slot.slot,
+                            title = titleText,
+                            startRaw = sRaw,
+                            startLat = sPt?.lat,
+                            startLng = sPt?.lng,
+                            endRaw = eRaw,
+                            endLat = ePt?.lat,
+                            endLng = ePt?.lng
+                        )
+                        renderSlotRows()
+                        Toast.makeText(this, "已儲存至槽位 ${slot.slot}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showRenameSlotDialog(slot: RouteSlot) {
+        val input = EditText(this).apply {
+            setText(slot.title)
+            hint = "新的路線名稱"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("重新命名槽位 ${slot.slot}")
+            .setView(input)
+            .setPositiveButton("確定") { _, _ ->
+                routeSlots = routeSlotStore.renameSlot(slot.slot, input.text.toString())
+                renderSlotRows()
+                Toast.makeText(this, "已更新槽位 ${slot.slot} 名稱", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun resolvePoint(raw: String, cachedLat: Double?, cachedLng: Double?): LatLngPoint? {
+        if (cachedLat != null && cachedLng != null && raw.isNotEmpty()) {
+            return LatLngPoint(cachedLat, cachedLng)
+        }
+        if (raw.isEmpty()) return null
+        return PlusCodeDecoder.decode(raw) ?: PlaceGeocoder.searchFirstPoint(raw)
     }
 
     private fun startFixedWalkByPlaceName(placeQuery: String) {
@@ -265,7 +506,7 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, getString(R.string.toast_geocoding), Toast.LENGTH_SHORT).show()
 
         networkExecutor.execute {
-            val pt = PlaceGeocoder.searchFirstPoint(placeQuery)
+            val pt = resolvePoint(placeQuery, currentStartLat, currentStartLng)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (pt == null) {
@@ -276,6 +517,8 @@ class MainActivity : AppCompatActivity() {
                     ).show()
                     return@runOnUiThread
                 }
+                currentStartLat = pt.lat
+                currentStartLng = pt.lng
                 try {
                     val intent = Intent(this@MainActivity, MockLocationService::class.java).apply {
                         action = MockLocationService.ACTION_START
@@ -301,8 +544,10 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, getString(R.string.toast_geocoding), Toast.LENGTH_SHORT).show()
 
         networkExecutor.execute {
-            val startPt = PlaceGeocoder.searchFirstPoint(startQuery)
-            val endPt = PlaceGeocoder.searchFirstPoint(endQuery)
+            val startPt = resolvePoint(startQuery, currentStartLat, currentStartLng)
+            val endPt = resolvePoint(endQuery, currentEndLat, currentEndLng)
+
+            Log.d(TAG, "Resolved start='$startQuery' -> $startPt, end='$endQuery' -> $endPt")
 
             if (startPt == null || endPt == null) {
                 runOnUiThread {
@@ -315,6 +560,11 @@ class MainActivity : AppCompatActivity() {
                 }
                 return@execute
             }
+
+            currentStartLat = startPt.lat
+            currentStartLng = startPt.lng
+            currentEndLat = endPt.lat
+            currentEndLng = endPt.lng
 
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
@@ -340,6 +590,8 @@ class MainActivity : AppCompatActivity() {
             } else {
                 listOf(startPt, endPt)
             }
+
+            Log.d(TAG, "Route built: useRoad=$useRoad, points=${finalPts.size}, first=${finalPts.firstOrNull()}, last=${finalPts.lastOrNull()}")
 
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -370,6 +622,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    private fun formatCoord(v: Double): String = String.format(java.util.Locale.US, "%.5f", v)
 
     override fun onDestroy() {
         networkExecutor.shutdownNow()
@@ -415,6 +669,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val TAG = "MainActivity"
         private const val KEY_SPEED_KMH = "speed_kmh"
         private const val KEY_START_PLACE = "start_place"
         private const val KEY_END_PLACE = "end_place"
