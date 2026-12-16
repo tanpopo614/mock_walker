@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -102,7 +103,6 @@ class MainActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 if (!isInitializingInputs) {
-                    // 使用者手動修改文字時，清除舊解析座標，確保重算或存檔時重新同步
                     currentStartLat = null
                     currentStartLng = null
                     currentEndLat = null
@@ -279,7 +279,6 @@ class MainActivity : AppCompatActivity() {
         scrollView.addView(layout)
         rootContainer.addView(scrollView)
 
-        // 主畫面底部可展開抽屜／面板（固定 5 組行程槽位）
         val bottomSheetPanel = buildBottomSlotSheet()
         val sheetParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -335,13 +334,12 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(0xFFFFFFFF.toInt())
                 setPadding(24, 18, 24, 18)
-                val lp = LinearLayout.LayoutParams(
+                layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
                     topMargin = 12
                 }
-                layoutParams = lp
             }
 
             val tvTitle = TextView(this).apply {
@@ -373,23 +371,15 @@ class MainActivity : AppCompatActivity() {
 
             val btnFillOnly = Button(this).apply {
                 text = "一鍵填入"
-                setOnClickListener {
-                    applySlotToInputsOnly(slot)
-                }
+                setOnClickListener { applySlotToInputsOnly(slot) }
             }
-
             val btnSaveHere = Button(this).apply {
                 text = "存入此格"
-                setOnClickListener {
-                    showSaveSlotDialog(slot)
-                }
+                setOnClickListener { showSaveSlotDialog(slot) }
             }
-
             val btnRename = Button(this).apply {
                 text = "改名"
-                setOnClickListener {
-                    showRenameSlotDialog(slot)
-                }
+                setOnClickListener { showRenameSlotDialog(slot) }
             }
 
             actionRow.addView(btnFillOnly)
@@ -403,9 +393,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * 一鍵填入：只同步起終點輸入框與座標狀態、清除舊路線與收合面板，不自動算路。
-     */
     private fun applySlotToInputsOnly(slot: RouteSlot) {
         isInitializingInputs = true
         etStartPlace.setText(slot.startRaw)
@@ -419,14 +406,13 @@ class MainActivity : AppCompatActivity() {
 
         savePlaces()
 
-        // 收合底部面板，等使用者手動按「重新計算路徑」
         isSlotSheetExpanded = false
         slotSheetBody.visibility = View.GONE
         btnToggleSlotSheet.text = "已存路線槽位 (1～5) ▲ 點擊展開"
 
         Toast.makeText(
             this,
-            "已填入「${slot.title}」（請按重新計算路徑）",
+            "已填入「${slot.title}」（請按規劃／重新計算路徑）",
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -494,7 +480,7 @@ class MainActivity : AppCompatActivity() {
             return LatLngPoint(cachedLat, cachedLng)
         }
         if (raw.isEmpty()) return null
-        return PlusCodeDecoder.decode(raw) ?: PlaceGeocoder.searchFirstPoint(raw)
+        return PlaceGeocoder.searchFirstPoint(raw)
     }
 
     private fun startFixedWalkByPlaceName(placeQuery: String) {
@@ -623,7 +609,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun formatCoord(v: Double): String = String.format(java.util.Locale.US, "%.5f", v)
+    private fun formatCoord(v: Double): String = String.format(Locale.US, "%.5f", v)
 
     override fun onDestroy() {
         networkExecutor.shutdownNow()

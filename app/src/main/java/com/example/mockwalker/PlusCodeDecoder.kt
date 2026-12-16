@@ -1,7 +1,7 @@
 package com.example.mockwalker
 
+import android.util.Log
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -10,6 +10,7 @@ import kotlin.math.round
 
 object PlusCodeDecoder {
 
+    private const val TAG = "PlusCodeDecoder"
     private const val CODE_ALPHABET = "23456789CFGHJMPQRVWX"
     private const val SEPARATOR = '+'
     private const val SEPARATOR_POSITION = 8
@@ -19,14 +20,12 @@ object PlusCodeDecoder {
     private const val LONGITUDE_MAX = 180.0
     private const val MAX_DIGIT_COUNT = 15
     private const val PAIR_CODE_LENGTH = 10
-    private const val PAIR_PRECISION = 0.000125 // 20^-3
     private const val GRID_ROWS = 5
     private const val GRID_COLUMNS = 4
-    private const val GRID_CODE_LENGTH = MAX_DIGIT_COUNT - PAIR_CODE_LENGTH
 
     private val PAIR_RESOLUTIONS = doubleArrayOf(20.0, 1.0, 0.05, 0.0025, 0.000125)
 
-    // Default reference point in Yonghe, New Taipei City for short codes without locality
+    // 僅在完全沒有帶地名、且未傳入外部參考點時使用的預設座標
     private const val DEFAULT_REF_LAT = 25.0020
     private const val DEFAULT_REF_LNG = 121.5160
 
@@ -35,25 +34,33 @@ object PlusCodeDecoder {
         if (raw.isEmpty() || !raw.contains(SEPARATOR)) return null
 
         val tokens = raw.split(Regex("\\s+"), limit = 2)
-        val candidateCode = tokens[0].uppercase(Locale.US)
+        val candidateCode = tokens[0].trimEnd(',').uppercase(Locale.US)
         val localityPart = if (tokens.size > 1) tokens[1].trim() else ""
 
         if (isFullCode(candidateCode)) {
-            return decodeFull(candidateCode)
+            val pt = decodeFull(candidateCode)
+            Log.d(TAG, "decode full '$candidateCode' ->$pt")
+            return pt
         }
 
         if (isShortCode(candidateCode)) {
             var rLat = refLat
             var rLng = refLng
             if (localityPart.isNotEmpty()) {
-                val locPt = PlaceGeocoder.searchNominatimOnly(localityPart)
+                val locPt = PlaceGeocoder.searchReferencePoint(localityPart)
                 if (locPt != null) {
                     rLat = locPt.lat
                     rLng = locPt.lng
+                    Log.d(TAG, "shortCode '$candidateCode' locality '$localityPart' -> ref=($rLat,$rLng)")
+                } else {
+                    Log.w(TAG, "shortCode '$candidateCode' failed to resolve locality '$localityPart'; aborting fallback")
+                    return null
                 }
             }
             val recovered = recoverNearest(candidateCode, rLat, rLng) ?: return null
-            return decodeFull(recovered)
+            val pt = decodeFull(recovered)
+            Log.d(TAG, "shortCode '$candidateCode' recovered='$recovered' ->$pt")
+            return pt
         }
 
         return null
@@ -102,7 +109,7 @@ object PlusCodeDecoder {
     fun isShortCode(code: String): Boolean {
         if (!isValidCodeSyntax(code)) return false
         val sepIdx = code.indexOf(SEPARATOR)
-        return sepIdx in 0 until SEPARATOR_POSITION
+        return sepIdx in 2..SEPARATOR_POSITION && sepIdx % 2 == 0 && !isFullCode(code)
     }
 
     private fun decodeFull(fullCode: String): LatLngPoint? {

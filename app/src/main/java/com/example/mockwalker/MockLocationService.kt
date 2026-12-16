@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -28,6 +29,7 @@ class MockLocationService : Service() {
     private var providerReady = false
     private var holdingDestination = false
     private var lastHoldingNotified = false
+    private var pushCounter = 0L
 
     private var currentLat = 25.033964
     private var currentLng = 121.564468
@@ -91,6 +93,7 @@ class MockLocationService : Service() {
             ACTION_START -> {
                 holdingDestination = false
                 lastHoldingNotified = false
+                pushCounter = 0L
                 currentLat = intent.getDoubleExtra(EXTRA_LAT, currentLat)
                 currentLng = intent.getDoubleExtra(EXTRA_LNG, currentLng)
                 speedMps = intent.getDoubleExtra(EXTRA_SPEED_MPS, 1.4)
@@ -103,13 +106,16 @@ class MockLocationService : Service() {
                     currentLat = pts.first().lat
                     currentLng = pts.first().lng
                     routeWalker = RouteWalker(pts)
+                    Log.i(TAG, "ACTION_START route points=${pts.size}, start=($currentLat, $currentLng)")
                 } else {
                     routeWalker = null
+                    Log.i(TAG, "ACTION_START fixed/point start=($currentLat, $currentLng), bearing=$bearingDeg")
                 }
 
                 try {
                     startForeground(1001, buildNotification(getString(R.string.notif_walking_speed, speedMps)))
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    Log.e(TAG, "startForeground failed: ${e.message}", e)
                 }
 
                 providerReady = setupTestProvider()
@@ -146,7 +152,8 @@ class MockLocationService : Service() {
         try {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.notify(1001, buildNotification(text))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "updateNotificationText failed: ${e.message}")
         }
     }
 
@@ -177,17 +184,23 @@ class MockLocationService : Service() {
                 )
             }
             lm.setTestProviderEnabled(provider, true)
+            Log.i(TAG, "Test provider '$provider' ready")
             true
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
+            Log.e(TAG, "SecurityException in setupTestProvider (check Developer Options mock app): ${e.message}", e)
             false
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "setupTestProvider failed: ${e.message}", e)
             false
         }
     }
 
     private fun pushMockLocation(lat: Double, lng: Double, speed: Float, bearing: Float) {
         val lm = locationManager ?: return
-        if (!providerReady) return
+        if (!providerReady) {
+            providerReady = setupTestProvider()
+            if (!providerReady) return
+        }
 
         val mockLocation = Location(LocationManager.GPS_PROVIDER).apply {
             latitude = lat
@@ -201,9 +214,15 @@ class MockLocationService : Service() {
         }
         try {
             lm.setTestProviderLocation(LocationManager.GPS_PROVIDER, mockLocation)
-        } catch (_: SecurityException) {
+            pushCounter++
+            if (pushCounter % 20L == 1L) {
+                Log.d(TAG, "push #$pushCounter lat=$lat lng=$lng speed=$speed bearing=$bearing")
+            }
+        } catch (e: SecurityException) {
             providerReady = false
-        } catch (_: Exception) {
+            Log.e(TAG, "SecurityException on setTestProviderLocation: ${e.message}", e)
+        } catch (e: Exception) {
+            Log.e(TAG, "setTestProviderLocation failed: ${e.message}", e)
         }
     }
 
@@ -216,7 +235,8 @@ class MockLocationService : Service() {
         try {
             lm.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false)
             lm.removeTestProvider(LocationManager.GPS_PROVIDER)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "stopMocking removeTestProvider warning: ${e.message}")
         }
         providerReady = false
     }
@@ -254,7 +274,8 @@ class MockLocationService : Service() {
                 )
                 val manager = getSystemService(NotificationManager::class.java)
                 manager?.createNotificationChannel(channel)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e(TAG, "createNotificationChannel failed: ${e.message}", e)
             }
         }
     }
@@ -276,6 +297,7 @@ class MockLocationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private const val TAG = "MockLocationService"
         const val CHANNEL_ID = "mock_walker_channel"
         const val ACTION_START = "ACTION_START"
         const val ACTION_UPDATE = "ACTION_UPDATE"
