@@ -10,8 +10,10 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.util.Log
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -42,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etEndPlace: EditText
     private lateinit var etEndLatLng: EditText
     private lateinit var etSpeedKmh: EditText
+    private lateinit var cbRoundTripDifferentRoad: CheckBox
     private lateinit var slotSheetBody: LinearLayout
     private lateinit var btnToggleSlotSheet: Button
 
@@ -180,6 +183,14 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
+        cbRoundTripDifferentRoad = CheckBox(this).apply {
+            text = "多一個來回（起點→終點→起點，回程走不同路）"
+            isChecked = walkerPrefs.getBoolean(KEY_ROUND_TRIP_DIFF_ROAD, true)
+            setOnCheckedChangeListener { _, isChecked ->
+                walkerPrefs.edit().putBoolean(KEY_ROUND_TRIP_DIFF_ROAD, isChecked).apply()
+            }
+        }
+
         isInitializingInputs = false
 
         val tvDirection = TextView(this).apply {
@@ -292,6 +303,7 @@ class MainActivity : AppCompatActivity() {
         layout.addView(etEndPlace)
         layout.addView(etEndLatLng)
         layout.addView(etSpeedKmh)
+        layout.addView(cbRoundTripDifferentRoad)
         layout.addView(tvDirection)
         layout.addView(dirRow)
         layout.addView(btnDevOptions)
@@ -309,7 +321,7 @@ class MainActivity : AppCompatActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
-            gravity = android.view.Gravity.BOTTOM
+            gravity = Gravity.BOTTOM
         }
         rootContainer.addView(bottomSheetPanel, sheetParams)
 
@@ -420,6 +432,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 一鍵填入：只同步起終點輸入框與座標狀態、收合面板，不自動算路。
+     */
     private fun applySlotToInputsOnly(slot: RouteSlot) {
         isInitializingInputs = true
         etStartPlace.setText(slot.startRaw)
@@ -598,13 +613,14 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val speedMps = getSpeedKmh() / 3.6
+        val includeReturnDifferentRoad = cbRoundTripDifferentRoad.isChecked
         Toast.makeText(this, getString(R.string.toast_geocoding), Toast.LENGTH_SHORT).show()
 
         networkExecutor.execute {
             val startPt = resolveEndpoint(sPlace, sCoord, currentStartLat, currentStartLng)
             val endPt = resolveEndpoint(ePlace, eCoord, currentEndLat, currentEndLng)
 
-            Log.d(TAG, "Resolved start=$startPt, end=$endPt")
+            Log.d(TAG, "Resolved start=$startPt, end=$endPt, roundTripDifferentRoad=$includeReturnDifferentRoad")
 
             if (startPt == null || endPt == null) {
                 runOnUiThread {
@@ -642,13 +658,36 @@ class MainActivity : AppCompatActivity() {
             )
 
             val useRoad = roadPts.size >= 2
-            val finalPts = if (useRoad) {
+            val outboundPts = if (useRoad) {
                 roadPts
             } else {
                 listOf(startPt, endPt)
             }
 
-            Log.d(TAG, "Route built: useRoad=$useRoad, points=${finalPts.size}, first=${finalPts.firstOrNull()}, last=${finalPts.lastOrNull()}")
+            val finalPts = if (includeReturnDifferentRoad) {
+                val rawReturnPts = RoadRouteFetcher.fetchDistinctReturnRoutePoints(
+                    startLat = endPt.lat,
+                    startLng = endPt.lng,
+                    endLat = startPt.lat,
+                    endLng = startPt.lng,
+                    outboundPts = outboundPts,
+                    profile = "foot"
+                )
+                val returnPts = if (rawReturnPts.size >= 2) {
+                    rawReturnPts
+                } else {
+                    listOf(endPt, startPt)
+                }
+                outboundPts + returnPts.drop(1)
+            } else {
+                outboundPts
+            }
+
+            Log.d(
+                TAG,
+                "Route built: useRoad=$useRoad, roundTrip=$includeReturnDifferentRoad, " +
+                    "points=${finalPts.size}, first=${finalPts.firstOrNull()}, last=${finalPts.lastOrNull()}"
+            )
 
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -738,5 +777,6 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_START_LATLNG = "start_latlng"
         private const val KEY_END_PLACE = "end_place"
         private const val KEY_END_LATLNG = "end_latlng"
+        private const val KEY_ROUND_TRIP_DIFF_ROAD = "round_trip_diff_road"
     }
 }
