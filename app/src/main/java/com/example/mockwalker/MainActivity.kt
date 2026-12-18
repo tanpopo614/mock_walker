@@ -730,6 +730,22 @@ class MainActivity : AppCompatActivity() {
 
     private fun formatCoord(v: Double): String = String.format(Locale.US, "%.6f", v)
 
+    override fun onResume() {
+        super.onResume()
+        if (MockLocationService.hasSavedActiveWalk(this)) {
+            try {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, MockLocationService::class.java).apply {
+                        action = MockLocationService.ACTION_RESUME
+                    }
+                )
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Could not resume saved walk: ${e.message}", e)
+            }
+        }
+    }
+
     override fun onDestroy() {
         networkExecutor.shutdownNow()
         super.onDestroy()

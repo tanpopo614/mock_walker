@@ -38,6 +38,10 @@ class MockLocationService : Service() {
     private var bearingDeg = 0.0
     private val updateIntervalMs = 500L
     private var routeWalker: RouteWalker? = null
+    private var routePoints: List<LatLngPoint> = emptyList()
+    private val statePrefs by lazy {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -94,6 +98,7 @@ class MockLocationService : Service() {
                 Log.e(TAG, "tickRunnable error at tick #$tickCounter: ${e.message}", e)
             } finally {
                 if (isRunning) {
+                    persistWalkState()
                     handler.removeCallbacks(this)
                     handler.postDelayed(this, updateIntervalMs)
                 }
@@ -114,6 +119,18 @@ class MockLocationService : Service() {
 
         when (action) {
             ACTION_START -> {
+                if (!promoteToForeground(
+                        getString(
+                            R.string.notif_walking_speed,
+                            intent.getDoubleExtra(EXTRA_SPEED_MPS, speedMps)
+                        )
+                    )
+                ) {
+                    clearPersistedWalk()
+                    stopSelfResult(startId)
+                    return START_NOT_STICKY
+                }
+
                 holdingDestination = false
                 lastHoldingNotified = false
                 pushCounter = 0L
@@ -127,23 +144,21 @@ class MockLocationService : Service() {
                 val lngs = intent.getDoubleArrayExtra(EXTRA_ROUTE_LNGS)
                 if (lats != null && lngs != null && lats.size >= 2 && lats.size == lngs.size) {
                     val pts = lats.indices.map { LatLngPoint(lats[it], lngs[it]) }
+                    routePoints = pts
                     currentLat = pts.first().lat
                     currentLng = pts.first().lng
                     routeWalker = RouteWalker(pts)
                     Log.i(TAG, "ACTION_START route points=${pts.size}, start=($currentLat, $currentLng)")
                 } else {
+                    routePoints = emptyList()
                     routeWalker = null
                     Log.i(TAG, "ACTION_START fixed/point start=($currentLat, $currentLng), bearing=$bearingDeg")
                 }
 
-                try {
-                    startForeground(1001, buildNotification(getString(R.string.notif_walking_speed, speedMps)))
-                } catch (e: Exception) {
-                    Log.e(TAG, "startForeground failed: ${e.message}", e)
-                }
-
+                persistRoute()
                 providerReady = setupTestProvider()
                 isRunning = true
+                persistWalkState()
                 handler.removeCallbacks(tickRunnable)
                 handler.post(tickRunnable)
             }
@@ -160,14 +175,122 @@ class MockLocationService : Service() {
                         getString(R.string.notif_walking_detail, speedMps, bearingDeg.toInt())
                     )
                 }
+                if (isRunning) persistWalkState()
             }
 
             ACTION_STOP -> {
                 stopMocking()
                 stopSelf()
+                return START_NOT_STICKY
+            }
+
+            ACTION_RESUME, null -> {
+                if (action == ACTION_RESUME && isRunning) {
+                    Log.i(TAG, "Walk already running; ignoring duplicate resume request")
+                    return START_STICKY
+                }
+                val savedSpeed = statePrefs.getString(KEY_SPEED, null)?.toDoubleOrNull() ?: 1.4
+                if (!promoteToForeground(getString(R.string.notif_walking_speed, savedSpeed))) {
+                    stopSelfResult(startId)
+                    return START_NOT_STICKY
+                }
+                if (!restorePersistedWalk()) {
+                    Log.i(TAG, "No saved walk to resume")
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelfResult(startId)
+                    return START_NOT_STICKY
+                }
+
+                providerReady = setupTestProvider()
+                isRunning = true
+                persistWalkState()
+                handler.removeCallbacks(tickRunnable)
+                handler.post(tickRunnable)
+                Log.i(TAG, "Restored walk at ($currentLat, $currentLng)")
+            }
+
+            else -> {
+                Log.w(TAG, "Unknown service action=$action; stopping")
+                stopSelfResult(startId)
+                return START_NOT_STICKY
             }
         }
         return START_STICKY
+    }
+
+    private fun promoteToForeground(text: String): Boolean {
+        return try {
+            startForeground(1001, buildNotification(text))
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "startForeground failed: ${e.message}", e)
+            false
+        }
+    }
+
+    private fun persistRoute() {
+        val routeText = routePoints.joinToString(";") { "${it.lat},${it.lng}" }
+        statePrefs.edit().putString(KEY_ROUTE_POINTS, routeText).apply()
+    }
+
+    private fun restorePersistedWalk(): Boolean {
+        if (!statePrefs.getBoolean(KEY_ACTIVE, false)) return false
+
+        currentLat = statePrefs.getString(KEY_LAT, null)?.toDoubleOrNull() ?: return false
+        currentLng = statePrefs.getString(KEY_LNG, null)?.toDoubleOrNull() ?: return false
+        speedMps = statePrefs.getString(KEY_SPEED, null)?.toDoubleOrNull() ?: 1.4
+        bearingDeg = statePrefs.getString(KEY_BEARING, null)?.toDoubleOrNull() ?: 0.0
+        holdingDestination = statePrefs.getBoolean(KEY_HOLDING_DESTINATION, false)
+        lastHoldingNotified = holdingDestination
+
+        routePoints = statePrefs.getString(KEY_ROUTE_POINTS, null)
+            .orEmpty()
+            .split(';')
+            .mapNotNull { encodedPoint ->
+                val parts = encodedPoint.split(',')
+                if (parts.size != 2) return@mapNotNull null
+                val lat = parts[0].toDoubleOrNull() ?: return@mapNotNull null
+                val lng = parts[1].toDoubleOrNull() ?: return@mapNotNull null
+                LatLngPoint(lat, lng)
+            }
+
+        routeWalker = if (routePoints.size >= 2) {
+            RouteWalker(
+                routePoints,
+                RouteWalker.ProgressState(
+                    segmentIndex = statePrefs.getInt(KEY_SEGMENT_INDEX, 0),
+                    segmentProgressMeters = statePrefs.getString(KEY_SEGMENT_PROGRESS, null)
+                        ?.toDoubleOrNull() ?: 0.0,
+                    lastBearing = statePrefs.getString(KEY_ROUTE_BEARING, null)
+                        ?.toFloatOrNull() ?: bearingDeg.toFloat()
+                )
+            )
+        } else {
+            null
+        }
+        return true
+    }
+
+    private fun persistWalkState() {
+        val progress = routeWalker?.progressState
+        statePrefs.edit()
+            .putBoolean(KEY_ACTIVE, true)
+            .putString(KEY_LAT, currentLat.toString())
+            .putString(KEY_LNG, currentLng.toString())
+            .putString(KEY_SPEED, speedMps.toString())
+            .putString(KEY_BEARING, bearingDeg.toString())
+            .putBoolean(KEY_HOLDING_DESTINATION, holdingDestination)
+            .putInt(KEY_SEGMENT_INDEX, progress?.segmentIndex ?: 0)
+            .putString(KEY_SEGMENT_PROGRESS, progress?.segmentProgressMeters?.toString() ?: "0.0")
+            .putString(KEY_ROUTE_BEARING, progress?.lastBearing?.toString() ?: "0.0")
+            .apply()
+    }
+
+    private fun clearPersistedWalk() {
+        statePrefs.edit()
+            .putBoolean(KEY_ACTIVE, false)
+            .remove(KEY_ROUTE_POINTS)
+            .apply()
     }
 
     private fun updateNotificationText(text: String) {
@@ -263,6 +386,7 @@ class MockLocationService : Service() {
         isRunning = false
         holdingDestination = false
         lastHoldingNotified = false
+        clearPersistedWalk()
         handler.removeCallbacks(tickRunnable)
         val lm = locationManager ?: return
         try {
@@ -341,5 +465,22 @@ class MockLocationService : Service() {
         const val EXTRA_BEARING = "EXTRA_BEARING"
         const val EXTRA_ROUTE_LATS = "EXTRA_ROUTE_LATS"
         const val EXTRA_ROUTE_LNGS = "EXTRA_ROUTE_LNGS"
+        const val ACTION_RESUME = "ACTION_RESUME"
+
+        private const val PREFS_NAME = "mock_location_recovery"
+        private const val KEY_ACTIVE = "active"
+        private const val KEY_LAT = "lat"
+        private const val KEY_LNG = "lng"
+        private const val KEY_SPEED = "speed"
+        private const val KEY_BEARING = "bearing"
+        private const val KEY_HOLDING_DESTINATION = "holding_destination"
+        private const val KEY_ROUTE_POINTS = "route_points"
+        private const val KEY_SEGMENT_INDEX = "segment_index"
+        private const val KEY_SEGMENT_PROGRESS = "segment_progress"
+        private const val KEY_ROUTE_BEARING = "route_bearing"
+
+        fun hasSavedActiveWalk(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_ACTIVE, false)
     }
 }
