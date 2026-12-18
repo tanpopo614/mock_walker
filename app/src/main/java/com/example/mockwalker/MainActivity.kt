@@ -678,7 +678,16 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     listOf(endPt, startPt)
                 }
-                outboundPts + returnPts.drop(1)
+                val returnStartIndex = if (
+                    RouteWalker.haversineMeters(outboundPts.last(), returnPts.first()) <= 1.0
+                ) {
+                    1
+                } else {
+                    0
+                }
+                RouteWalker.removeIsolatedDistanceOutliers(
+                    outboundPts + returnPts.drop(returnStartIndex)
+                )
             } else {
                 outboundPts
             }

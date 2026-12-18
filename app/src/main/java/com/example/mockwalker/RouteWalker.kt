@@ -76,6 +76,37 @@ class RouteWalker(waypoints: List<LatLngPoint>) {
     }
 
     companion object {
+        fun removeIsolatedDistanceOutliers(
+            route: List<LatLngPoint>,
+            maxNeighborDistanceMeters: Double = 100.0
+        ): List<LatLngPoint> {
+            require(maxNeighborDistanceMeters > 0.0)
+            if (route.size < 3) return route
+
+            val result = route.toMutableList()
+            var index = 1
+            while (index < result.lastIndex) {
+                val previous = result[index - 1]
+                val current = result[index]
+                val next = result[index + 1]
+                val previousDistance = haversineMeters(previous, current)
+                val nextDistance = haversineMeters(current, next)
+                val bridgeDistance = haversineMeters(previous, next)
+
+                if (
+                    previousDistance > maxNeighborDistanceMeters &&
+                    nextDistance > maxNeighborDistanceMeters &&
+                    bridgeDistance <= maxNeighborDistanceMeters
+                ) {
+                    result.removeAt(index)
+                    if (index > 1) index--
+                } else {
+                    index++
+                }
+            }
+            return result
+        }
+
         fun parseGpx(inputStream: InputStream): List<LatLngPoint> {
             val result = mutableListOf<LatLngPoint>()
             val parser = Xml.newPullParser()
