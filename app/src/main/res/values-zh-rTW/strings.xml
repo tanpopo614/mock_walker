@@ -10,7 +10,13 @@
     <string name="btn_load_gpx">4. 載入 GPX 軌跡行走</string>
     <string name="btn_joystick_show">5. 開啟浮動視窗搖桿</string>
     <string name="btn_joystick_hide">5. 關閉浮動視窗搖桿</string>
+    <string name="btn_show_map">6. 顯示即時地圖</string>
     <string name="btn_stop">停止模擬定位</string>
+    <string name="map_center_current">置中目前位置</string>
+    <string name="map_current_location">模擬位置</string>
+    <string name="map_status_active">模擬中：%1$s, %2$s</string>
+    <string name="map_status_stopped">已停止：%1$s, %2$s</string>
+    <string name="map_status_no_location">尚無已儲存的位置</string>
     <string name="heading_format">目前方向：%1$s (%2$d°)</string>
     <string name="dir_n">北</string>
     <string name="dir_e">東</string>

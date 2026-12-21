@@ -10,7 +10,13 @@
     <string name="btn_load_gpx">4. Load GPX Route &amp; Walk</string>
     <string name="btn_joystick_show">5. Show Floating Joystick</string>
     <string name="btn_joystick_hide">5. Hide Floating Joystick</string>
+    <string name="btn_show_map">6. Show Live Map</string>
     <string name="btn_stop">Stop Mock Location</string>
+    <string name="map_center_current">Center on current position</string>
+    <string name="map_current_location">Mock location</string>
+    <string name="map_status_active">Mocking: %1$s, %2$s</string>
+    <string name="map_status_stopped">Stopped: %1$s, %2$s</string>
+    <string name="map_status_no_location">No saved location yet</string>
     <string name="heading_format">Heading: %1$s (%2$d°)</string>
     <string name="dir_n">N</string>
     <string name="dir_e">E</string>

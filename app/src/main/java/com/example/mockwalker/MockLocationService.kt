@@ -21,6 +21,11 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
+data class SavedWalkLocation(
+    val isActive: Boolean,
+    val point: LatLngPoint?
+)
+
 class MockLocationService : Service() {
 
     private var locationManager: LocationManager? = null
@@ -478,6 +483,42 @@ class MockLocationService : Service() {
         private const val KEY_SEGMENT_INDEX = "segment_index"
         private const val KEY_SEGMENT_PROGRESS = "segment_progress"
         private const val KEY_ROUTE_BEARING = "route_bearing"
+
+        fun getSavedWalkLocation(context: Context): SavedWalkLocation {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val lat = prefs.getString(KEY_LAT, null)?.toDoubleOrNull()
+            val lng = prefs.getString(KEY_LNG, null)?.toDoubleOrNull()
+            val point = if (
+                lat != null && lng != null &&
+                lat.isFinite() && lng.isFinite() &&
+                lat in -90.0..90.0 && lng in -180.0..180.0
+            ) {
+                LatLngPoint(lat, lng)
+            } else {
+                null
+            }
+            return SavedWalkLocation(prefs.getBoolean(KEY_ACTIVE, false), point)
+        }
+
+        fun getSavedRoutePoints(context: Context): List<LatLngPoint> {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return prefs.getString(KEY_ROUTE_POINTS, null)
+                .orEmpty()
+                .split(';')
+                .mapNotNull { encodedPoint ->
+                    val parts = encodedPoint.split(',')
+                    if (parts.size != 2) return@mapNotNull null
+                    val lat = parts[0].toDoubleOrNull() ?: return@mapNotNull null
+                    val lng = parts[1].toDoubleOrNull() ?: return@mapNotNull null
+                    if (
+                        !lat.isFinite() || !lng.isFinite() ||
+                        lat !in -90.0..90.0 || lng !in -180.0..180.0
+                    ) {
+                        return@mapNotNull null
+                    }
+                    LatLngPoint(lat, lng)
+                }
+        }
 
         fun hasSavedActiveWalk(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

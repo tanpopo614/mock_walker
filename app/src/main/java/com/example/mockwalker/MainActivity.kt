@@ -263,6 +263,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val btnShowMap = Button(this).apply {
+            text = getString(R.string.btn_show_map)
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, MapActivity::class.java))
+            }
+        }
+
         val btnJoystick = Button(this).apply {
             text = getString(R.string.btn_joystick_show)
             setOnClickListener {
@@ -317,6 +324,7 @@ class MainActivity : AppCompatActivity() {
         layout.addView(btnPlanWalk)
         layout.addView(btnStartFixed)
         layout.addView(btnPickGpx)
+        layout.addView(btnShowMap)
         layout.addView(btnJoystick)
         layout.addView(btnStop)
 

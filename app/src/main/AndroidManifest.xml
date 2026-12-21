@@ -31,6 +31,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".MapActivity"
+            android:exported="false" />
+
         <service
             android:name=".MockLocationService"
             android:enabled="true"

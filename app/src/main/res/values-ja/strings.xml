@@ -10,7 +10,13 @@
     <string name="btn_load_gpx">4. GPXルートを読み込んで歩行</string>
     <string name="btn_joystick_show">5. フローティングジョイスティック表示</string>
     <string name="btn_joystick_hide">5. フローティングジョイスティック非表示</string>
+    <string name="btn_show_map">6. ライブマップを表示</string>
     <string name="btn_stop">模擬位置情報を停止</string>
+    <string name="map_center_current">現在地を中央に表示</string>
+    <string name="map_current_location">模擬位置</string>
+    <string name="map_status_active">模擬中：%1$s, %2$s</string>
+    <string name="map_status_stopped">停止中：%1$s, %2$s</string>
+    <string name="map_status_no_location">保存された位置情報はありません</string>
     <string name="heading_format">進行方向：%1$s (%2$d°)</string>
     <string name="dir_n">北</string>
     <string name="dir_e">東</string>

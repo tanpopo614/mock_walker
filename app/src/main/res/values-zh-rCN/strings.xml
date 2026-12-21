@@ -10,7 +10,13 @@
     <string name="btn_load_gpx">4. 加载 GPX 轨迹行走</string>
     <string name="btn_joystick_show">5. 开启悬浮摇杆</string>
     <string name="btn_joystick_hide">5. 关闭悬浮摇杆</string>
+    <string name="btn_show_map">6. 显示实时地图</string>
     <string name="btn_stop">停止模拟定位</string>
+    <string name="map_center_current">居中当前位置</string>
+    <string name="map_current_location">模拟位置</string>
+    <string name="map_status_active">模拟中：%1$s, %2$s</string>
+    <string name="map_status_stopped">已停止：%1$s, %2$s</string>
+    <string name="map_status_no_location">尚无已保存的位置</string>
     <string name="heading_format">当前方向：%1$s (%2$d°)</string>
     <string name="dir_n">北</string>
     <string name="dir_e">东</string>
