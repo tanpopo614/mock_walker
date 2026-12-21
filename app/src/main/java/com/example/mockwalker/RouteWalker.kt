@@ -11,11 +11,26 @@ import kotlin.math.sqrt
 
 data class LatLngPoint(val lat: Double, val lng: Double)
 
-class RouteWalker(waypoints: List<LatLngPoint>) {
+class RouteWalker(waypoints: List<LatLngPoint>, initialState: ProgressState? = null) {
     private val points: List<LatLngPoint> = if (waypoints.size >= 2) waypoints else emptyList()
-    private var segmentIndex = 0
-    private var segmentProgressMeters = 0.0
-    private var lastBearing: Float = 0f
+    private var segmentIndex = initialState?.segmentIndex
+        ?.coerceIn(0, (points.size - 1).coerceAtLeast(0)) ?: 0
+    private var segmentProgressMeters = if (segmentIndex < points.lastIndex) {
+        val segmentLength = haversineMeters(points[segmentIndex], points[segmentIndex + 1])
+        initialState?.segmentProgressMeters?.coerceIn(0.0, segmentLength) ?: 0.0
+    } else {
+        0.0
+    }
+    private var lastBearing: Float = initialState?.lastBearing ?: 0f
+
+    data class ProgressState(
+        val segmentIndex: Int,
+        val segmentProgressMeters: Double,
+        val lastBearing: Float
+    )
+
+    val progressState: ProgressState
+        get() = ProgressState(segmentIndex, segmentProgressMeters, lastBearing)
 
     val hasRoute: Boolean
         get() = points.size >= 2
