@@ -21,6 +21,9 @@
     <string name="toast_routing">Fetching road route via OSRM…</string>
     <string name="toast_route_ready">Road walk started (%1$d road nodes)</string>
     <string name="toast_route_fallback">OSRM unreachable, walking straight line</string>
+    <string name="route_diagnostics_waiting">Route diagnostic: no route calculated yet</string>
+    <string name="route_diagnostics_clean">%1$s: %2$d points, no gaps over 250 m</string>
+    <string name="route_diagnostics_gaps">%1$s: %2$d points, %3$d gaps over 250 m: %4$s</string>
     <string name="toast_fixed_started">Fixed-heading walk started</string>
     <string name="toast_gpx_loaded">GPX loaded (%1$d points)</string>
     <string name="toast_gpx_invalid">GPX requires at least 2 points</string>

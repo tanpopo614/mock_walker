@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etEndLatLng: EditText
     private lateinit var etSpeedKmh: EditText
     private lateinit var cbRoundTripDifferentRoad: CheckBox
+    private lateinit var tvRouteDiagnostics: TextView
     private lateinit var slotSheetBody: LinearLayout
     private lateinit var btnToggleSlotSheet: Button
 
@@ -70,6 +71,7 @@ class MainActivity : AppCompatActivity() {
                     val pts = RouteWalker.parseGpx(stream)
                     if (pts.size >= 2) {
                         val speedMps = getSpeedKmh() / 3.6
+                        showRouteDiagnostics("GPX", pts)
                         val intent = Intent(this, MockLocationService::class.java).apply {
                             action = MockLocationService.ACTION_START
                             putExtra(MockLocationService.EXTRA_ROUTE_LATS, pts.map { it.lat }.toDoubleArray())
@@ -190,6 +192,10 @@ class MainActivity : AppCompatActivity() {
                 walkerPrefs.edit().putBoolean(KEY_ROUND_TRIP_DIFF_ROAD, isChecked).apply()
             }
         }
+        tvRouteDiagnostics = TextView(this).apply {
+            text = getString(R.string.route_diagnostics_waiting)
+            setPadding(0, 16, 0, 16)
+        }
 
         isInitializingInputs = false
 
@@ -304,6 +310,7 @@ class MainActivity : AppCompatActivity() {
         layout.addView(etEndLatLng)
         layout.addView(etSpeedKmh)
         layout.addView(cbRoundTripDifferentRoad)
+        layout.addView(tvRouteDiagnostics)
         layout.addView(tvDirection)
         layout.addView(dirRow)
         layout.addView(btnDevOptions)
@@ -692,6 +699,8 @@ class MainActivity : AppCompatActivity() {
                 outboundPts
             }
 
+            showRouteDiagnostics("OSRM", finalPts)
+
             Log.d(
                 TAG,
                 "Route built: useRoad=$useRoad, roundTrip=$includeReturnDifferentRoad, " +
@@ -724,6 +733,42 @@ class MainActivity : AppCompatActivity() {
                     }
                 } catch (_: Exception) {
                 }
+            }
+        }
+    }
+
+    private fun showRouteDiagnostics(source: String, route: List<LatLngPoint>) {
+        val gaps = RouteWalker.findLargeSegmentGaps(route)
+        val summary = if (gaps.isEmpty()) {
+            getString(R.string.route_diagnostics_clean, source, route.size)
+        } else {
+            gaps.take(5).forEach { gap ->
+                Log.w(
+                    TAG,
+                    "Route jump source=$source segment=${gap.segmentIndex} " +
+                        "distance=${"%.1f".format(Locale.US, gap.distanceMeters)}m " +
+                        "from=(${formatCoord(gap.from.lat)}, ${formatCoord(gap.from.lng)}) " +
+                        "to=(${formatCoord(gap.to.lat)}, ${formatCoord(gap.to.lng)})"
+                )
+            }
+            getString(
+                R.string.route_diagnostics_gaps,
+                source,
+                route.size,
+                gaps.size,
+                gaps.take(5).joinToString(" | ") { gap ->
+                    "#${gap.segmentIndex} ${"%.0f".format(Locale.US, gap.distanceMeters)}m"
+                }
+            )
+        }
+
+        if (gaps.isEmpty()) {
+            Log.i(TAG, "Route diagnostic source=$source points=${route.size}: no gaps above 250m")
+        }
+
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                tvRouteDiagnostics.text = summary
             }
         }
     }

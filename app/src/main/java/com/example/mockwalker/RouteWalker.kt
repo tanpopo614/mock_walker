@@ -76,6 +76,28 @@ class RouteWalker(waypoints: List<LatLngPoint>) {
     }
 
     companion object {
+        data class RouteGap(
+            val segmentIndex: Int,
+            val from: LatLngPoint,
+            val to: LatLngPoint,
+            val distanceMeters: Double
+        )
+
+        fun findLargeSegmentGaps(
+            route: List<LatLngPoint>,
+            thresholdMeters: Double = 250.0
+        ): List<RouteGap> {
+            require(thresholdMeters > 0.0)
+            val gaps = mutableListOf<RouteGap>()
+            for (i in 0 until route.lastIndex) {
+                val distance = haversineMeters(route[i], route[i + 1])
+                if (distance > thresholdMeters) {
+                    gaps.add(RouteGap(i + 1, route[i], route[i + 1], distance))
+                }
+            }
+            return gaps
+        }
+
         fun removeIsolatedDistanceOutliers(
             route: List<LatLngPoint>,
             maxNeighborDistanceMeters: Double = 100.0

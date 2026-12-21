@@ -21,6 +21,9 @@
     <string name="toast_routing">正在规划起终点之间的道路路线…</string>
     <string name="toast_route_ready">已开始沿道路行走（共 %1$d 个道路节点）</string>
     <string name="toast_route_fallback">无法连接 OSRM，改用起终点直线行走</string>
+    <string name="route_diagnostics_waiting">路线诊断：尚未计算路线</string>
+    <string name="route_diagnostics_clean">%1$s：共 %2$d 点，没有超过 250 米的跳点</string>
+    <string name="route_diagnostics_gaps">%1$s：共 %2$d 点，发现 %3$d 个超过 250 米的跳点：%4$s</string>
     <string name="toast_fixed_started">已开始固定方向行走</string>
     <string name="toast_gpx_loaded">已加载 GPX（共 %1$d 点）并开始行走</string>
     <string name="toast_gpx_invalid">GPX 航点不足（至少需要 2 点）</string>
