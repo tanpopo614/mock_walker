@@ -12,6 +12,7 @@
     <string name="btn_joystick_hide">5. フローティングジョイスティック非表示</string>
     <string name="btn_show_map">6. ライブマップを表示</string>
     <string name="btn_stop">模擬位置情報を停止</string>
+    <string name="btn_show_location_overlay">現在の模擬位置を表示</string>
     <string name="btn_diagnostics">サービス診断ログ</string>
     <string name="diagnostics_note">最新のサービスイベントと1分ごとの稼働記録を保存します。突然プロセスが終了した場合、最後のイベントは記録されないことがあります。</string>
     <string name="diagnostics_empty">診断イベントはまだありません。</string>
@@ -36,6 +37,12 @@
     <string name="toast_gpx_loaded">GPXを読み込みました（%1$d 地点）</string>
     <string name="toast_gpx_invalid">GPXには2地点以上が必要です</string>
     <string name="toast_stopped">模擬位置情報を停止しました</string>
+    <string name="toast_overlay_permission">他のアプリの上に表示を許可してから、もう一度ボタンを押してください。</string>
+    <string name="toast_overlay_start_failed">位置情報ウィンドウを表示できませんでした。</string>
+    <string name="overlay_close">位置情報ウィンドウを閉じる</string>
+    <string name="overlay_no_location">模擬位置情報はまだありません</string>
+    <string name="overlay_location_active">模擬位置\n%1$.6f, %2$.6f</string>
+    <string name="overlay_location_stopped">停止中\n%1$.6f, %2$.6f</string>
     <string name="notif_channel_name">GPS 模擬位置情報サービス</string>
     <string name="notif_walking_speed">模擬歩行中：%1$.2f m/s</string>
     <string name="notif_walking_detail">模擬歩行中：%1$.2f m/s | 方向 %2$d°</string>

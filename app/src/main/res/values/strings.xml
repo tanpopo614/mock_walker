@@ -12,6 +12,7 @@
     <string name="btn_joystick_hide">5. Hide Floating Joystick</string>
     <string name="btn_show_map">6. Show Live Map</string>
     <string name="btn_stop">Stop Mock Location</string>
+    <string name="btn_show_location_overlay">Show Current Location Overlay</string>
     <string name="btn_diagnostics">Service Diagnostics</string>
     <string name="diagnostics_note">The log keeps the latest service events and a heartbeat every minute. A sudden process kill may not produce a final event.</string>
     <string name="diagnostics_empty">No diagnostic events recorded yet.</string>
@@ -39,6 +40,12 @@
     <string name="toast_gpx_loaded">GPX loaded (%1$d points)</string>
     <string name="toast_gpx_invalid">GPX requires at least 2 points</string>
     <string name="toast_stopped">Mock location stopped</string>
+    <string name="toast_overlay_permission">Allow display over other apps, then tap the button again.</string>
+    <string name="toast_overlay_start_failed">Could not show the location overlay.</string>
+    <string name="overlay_close">Close location overlay</string>
+    <string name="overlay_no_location">No mock location yet</string>
+    <string name="overlay_location_active">Mock location\n%1$.6f, %2$.6f</string>
+    <string name="overlay_location_stopped">Stopped\n%1$.6f, %2$.6f</string>
     <string name="notif_channel_name">GPS Mock Service</string>
     <string name="notif_walking_speed">Mock walking: %1$.2f m/s</string>
     <string name="notif_walking_detail">Mock walking: %1$.2f m/s | %2$d°</string>

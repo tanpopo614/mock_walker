@@ -45,5 +45,10 @@
             android:name=".JoystickOverlayService"
             android:enabled="true"
             android:exported="false" />
+
+        <service
+            android:name=".LocationOverlayService"
+            android:enabled="true"
+            android:exported="false" />
     </application>
 </manifest>

@@ -12,6 +12,7 @@
     <string name="btn_joystick_hide">5. 关闭悬浮摇杆</string>
     <string name="btn_show_map">6. 显示实时地图</string>
     <string name="btn_stop">停止模拟定位</string>
+    <string name="btn_show_location_overlay">显示当前模拟位置</string>
     <string name="btn_diagnostics">服务诊断日志</string>
     <string name="diagnostics_note">保存最近的服务事件和每分钟一次的运行记录。进程突然被终止时，可能不会留下最后一条记录。</string>
     <string name="diagnostics_empty">暂无诊断事件。</string>
@@ -39,6 +40,12 @@
     <string name="toast_gpx_loaded">已加载 GPX（共 %1$d 点）并开始行走</string>
     <string name="toast_gpx_invalid">GPX 航点不足（至少需要 2 点）</string>
     <string name="toast_stopped">已停止模拟定位</string>
+    <string name="toast_overlay_permission">请先允许“显示在其他应用上层”，然后再次点击按钮。</string>
+    <string name="toast_overlay_start_failed">无法显示位置浮窗。</string>
+    <string name="overlay_close">关闭位置浮窗</string>
+    <string name="overlay_no_location">暂无模拟位置</string>
+    <string name="overlay_location_active">模拟位置\n%1$.6f, %2$.6f</string>
+    <string name="overlay_location_stopped">已停止\n%1$.6f, %2$.6f</string>
     <string name="notif_channel_name">GPS 模拟定位服务</string>
     <string name="notif_walking_speed">模拟行走中：%1$.2f m/s</string>
     <string name="notif_walking_detail">模拟行走中：%1$.2f m/s | 方向 %2$d°</string>

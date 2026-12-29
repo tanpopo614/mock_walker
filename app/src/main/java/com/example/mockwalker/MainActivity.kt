@@ -298,6 +298,47 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val btnShowLocationOverlay = Button(this).apply {
+            text = getString(R.string.btn_show_location_overlay)
+            setOnClickListener {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                    !Settings.canDrawOverlays(this@MainActivity)
+                ) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                        Toast.makeText(
+                            this@MainActivity,
+                            R.string.toast_overlay_permission,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Could not open overlay permission settings", e)
+                        Toast.makeText(
+                            this@MainActivity,
+                            R.string.toast_overlay_start_failed,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    return@setOnClickListener
+                }
+
+                try {
+                    startService(
+                        Intent(this@MainActivity, LocationOverlayService::class.java).apply {
+                            action = LocationOverlayService.ACTION_SHOW
+                        }
+                    )
+                } catch (e: Exception) {
+                    Log.e(TAG, "Could not start location overlay", e)
+                    Toast.makeText(
+                        this@MainActivity,
+                        R.string.toast_overlay_start_failed,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+
         val btnStop = Button(this).apply {
             text = getString(R.string.btn_stop)
             setOnClickListener {
@@ -333,6 +374,7 @@ class MainActivity : AppCompatActivity() {
         layout.addView(btnPickGpx)
         layout.addView(btnShowMap)
         layout.addView(btnJoystick)
+        layout.addView(btnShowLocationOverlay)
         layout.addView(btnStop)
         layout.addView(btnDiagnostics)
 
