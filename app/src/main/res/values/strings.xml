@@ -12,6 +12,11 @@
     <string name="btn_joystick_hide">5. Hide Floating Joystick</string>
     <string name="btn_show_map">6. Show Live Map</string>
     <string name="btn_stop">Stop Mock Location</string>
+    <string name="btn_diagnostics">Service Diagnostics</string>
+    <string name="diagnostics_note">The log keeps the latest service events and a heartbeat every minute. A sudden process kill may not produce a final event.</string>
+    <string name="diagnostics_empty">No diagnostic events recorded yet.</string>
+    <string name="diagnostics_copy">Copy log</string>
+    <string name="diagnostics_copied">Diagnostic log copied</string>
     <string name="map_center_current">Center on current position</string>
     <string name="map_current_location">Mock location</string>
     <string name="map_status_active">Mocking: %1$s, %2$s</string>

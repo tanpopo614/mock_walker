@@ -12,6 +12,11 @@
     <string name="btn_joystick_hide">5. フローティングジョイスティック非表示</string>
     <string name="btn_show_map">6. ライブマップを表示</string>
     <string name="btn_stop">模擬位置情報を停止</string>
+    <string name="btn_diagnostics">サービス診断ログ</string>
+    <string name="diagnostics_note">最新のサービスイベントと1分ごとの稼働記録を保存します。突然プロセスが終了した場合、最後のイベントは記録されないことがあります。</string>
+    <string name="diagnostics_empty">診断イベントはまだありません。</string>
+    <string name="diagnostics_copy">ログをコピー</string>
+    <string name="diagnostics_copied">診断ログをコピーしました</string>
     <string name="map_center_current">現在地を中央に表示</string>
     <string name="map_current_location">模擬位置</string>
     <string name="map_status_active">模擬中：%1$s, %2$s</string>

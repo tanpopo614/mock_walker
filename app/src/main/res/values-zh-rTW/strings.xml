@@ -12,6 +12,11 @@
     <string name="btn_joystick_hide">5. 關閉浮動視窗搖桿</string>
     <string name="btn_show_map">6. 顯示即時地圖</string>
     <string name="btn_stop">停止模擬定位</string>
+    <string name="btn_diagnostics">服務診斷記錄</string>
+    <string name="diagnostics_note">保留最近的服務事件與每分鐘一次的存活紀錄。若程序突然遭終止，可能不會留下最後一筆記錄。</string>
+    <string name="diagnostics_empty">目前沒有診斷事件。</string>
+    <string name="diagnostics_copy">複製記錄</string>
+    <string name="diagnostics_copied">已複製診斷記錄</string>
     <string name="map_center_current">置中目前位置</string>
     <string name="map_current_location">模擬位置</string>
     <string name="map_status_active">模擬中：%1$s, %2$s</string>

@@ -2,6 +2,8 @@ package com.example.mockwalker
 
 import android.Manifest
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -309,6 +311,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val btnDiagnostics = Button(this).apply {
+            text = getString(R.string.btn_diagnostics)
+            setOnClickListener { showDiagnosticLog() }
+        }
+
         layout.addView(tvStartHeader)
         layout.addView(etStartPlace)
         layout.addView(etStartLatLng)
@@ -327,6 +334,7 @@ class MainActivity : AppCompatActivity() {
         layout.addView(btnShowMap)
         layout.addView(btnJoystick)
         layout.addView(btnStop)
+        layout.addView(btnDiagnostics)
 
         scrollView.addView(layout)
         rootContainer.addView(scrollView)
@@ -782,6 +790,38 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun formatCoord(v: Double): String = String.format(Locale.US, "%.6f", v)
+
+    private fun showDiagnosticLog() {
+        val logText = DiagnosticLogStore.read(this)
+        val content = TextView(this).apply {
+            setPadding(32, 16, 32, 16)
+            setTextIsSelectable(true)
+            text = buildString {
+                append(getString(R.string.diagnostics_note))
+                append("\n\n")
+                append(logText.ifBlank { getString(R.string.diagnostics_empty) })
+            }
+        }
+        val scrollView = ScrollView(this).apply {
+            addView(content)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.btn_diagnostics)
+            .setView(scrollView)
+            .setPositiveButton(R.string.diagnostics_copy) { _, _ ->
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(
+                    ClipData.newPlainText(
+                        getString(R.string.btn_diagnostics),
+                        logText.ifBlank { getString(R.string.diagnostics_empty) }
+                    )
+                )
+                Toast.makeText(this, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
 
     override fun onResume() {
         super.onResume()

@@ -37,6 +37,9 @@ class MockLocationService : Service() {
     private var pushCounter = 0L
     private var tickCounter = 0L
 
+    private var lastProviderFailureLogMs = 0L
+    private var lastPushFailureLogMs = 0L
+
     private var currentLat = 25.033964
     private var currentLng = 121.564468
     private var speedMps = 1.4
@@ -99,8 +102,18 @@ class MockLocationService : Service() {
                         "tick #$tickCounter isRunning=$isRunning providerReady=$providerReady pushCount=$pushCounter pos=($currentLat, $currentLng)"
                     )
                 }
+                if (tickCounter % DIAGNOSTIC_HEARTBEAT_TICKS == 0L) {
+                    val heartbeat =
+                        "heartbeat tick=$tickCounter pushes=$pushCounter providerReady=$providerReady holdingDestination=$holdingDestination"
+                    Log.i(TAG, heartbeat)
+                    DiagnosticLogStore.append(this@MockLocationService, heartbeat)
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "tickRunnable error at tick #$tickCounter: ${e.message}", e)
+                DiagnosticLogStore.append(
+                    this@MockLocationService,
+                    "tick error tick=$tickCounter ${e.javaClass.simpleName}: ${e.message}"
+                )
             } finally {
                 if (isRunning) {
                     persistWalkState()
@@ -116,11 +129,13 @@ class MockLocationService : Service() {
         locationManager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         createNotificationChannel()
         Log.i(TAG, "onCreate: locationManagerReady=${locationManager != null}")
+        DiagnosticLogStore.append(this, "service onCreate locationManagerReady=${locationManager != null}")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         Log.i(TAG, "onStartCommand action=$action startId=$startId")
+        DiagnosticLogStore.append(this, "onStartCommand action=${action ?: "null"} startId=$startId")
 
         when (action) {
             ACTION_START -> {
@@ -131,6 +146,7 @@ class MockLocationService : Service() {
                         )
                     )
                 ) {
+                    DiagnosticLogStore.append(this, "ACTION_START foreground promotion failed")
                     clearPersistedWalk()
                     stopSelfResult(startId)
                     return START_NOT_STICKY
@@ -154,10 +170,12 @@ class MockLocationService : Service() {
                     currentLng = pts.first().lng
                     routeWalker = RouteWalker(pts)
                     Log.i(TAG, "ACTION_START route points=${pts.size}, start=($currentLat, $currentLng)")
+                    DiagnosticLogStore.append(this, "ACTION_START route points=${pts.size}")
                 } else {
                     routePoints = emptyList()
                     routeWalker = null
                     Log.i(TAG, "ACTION_START fixed/point start=($currentLat, $currentLng), bearing=$bearingDeg")
+                    DiagnosticLogStore.append(this, "ACTION_START fixed location")
                 }
 
                 persistRoute()
@@ -184,6 +202,7 @@ class MockLocationService : Service() {
             }
 
             ACTION_STOP -> {
+                DiagnosticLogStore.append(this, "ACTION_STOP received")
                 stopMocking()
                 stopSelf()
                 return START_NOT_STICKY
@@ -192,15 +211,18 @@ class MockLocationService : Service() {
             ACTION_RESUME, null -> {
                 if (action == ACTION_RESUME && isRunning) {
                     Log.i(TAG, "Walk already running; ignoring duplicate resume request")
+                    DiagnosticLogStore.append(this, "duplicate ACTION_RESUME ignored; service already running")
                     return START_STICKY
                 }
                 val savedSpeed = statePrefs.getString(KEY_SPEED, null)?.toDoubleOrNull() ?: 1.4
                 if (!promoteToForeground(getString(R.string.notif_walking_speed, savedSpeed))) {
+                    DiagnosticLogStore.append(this, "resume foreground promotion failed")
                     stopSelfResult(startId)
                     return START_NOT_STICKY
                 }
                 if (!restorePersistedWalk()) {
                     Log.i(TAG, "No saved walk to resume")
+                    DiagnosticLogStore.append(this, "resume found no saved active walk")
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelfResult(startId)
                     return START_NOT_STICKY
@@ -212,6 +234,7 @@ class MockLocationService : Service() {
                 handler.removeCallbacks(tickRunnable)
                 handler.post(tickRunnable)
                 Log.i(TAG, "Restored walk at ($currentLat, $currentLng)")
+                DiagnosticLogStore.append(this, "walk restored providerReady=$providerReady")
             }
 
             else -> {
@@ -229,6 +252,10 @@ class MockLocationService : Service() {
             true
         } catch (e: Exception) {
             Log.e(TAG, "startForeground failed: ${e.message}", e)
+            DiagnosticLogStore.append(
+                this,
+                "startForeground failed ${e.javaClass.simpleName}: ${e.message}"
+            )
             false
         }
     }
@@ -339,13 +366,29 @@ class MockLocationService : Service() {
             }
             lm.setTestProviderEnabled(provider, true)
             Log.i(TAG, "Test provider '$provider' ready")
+            DiagnosticLogStore.append(this, "test provider ready")
             true
         } catch (e: SecurityException) {
             Log.e(TAG, "SecurityException in setupTestProvider (check Developer Options mock app): ${e.message}", e)
+            logProviderFailure(e)
             false
         } catch (e: Exception) {
             Log.e(TAG, "setupTestProvider failed: ${e.message}", e)
+            logProviderFailure(e)
             false
+        }
+    }
+
+    private fun logProviderFailure(error: Exception) {
+        val now = SystemClock.elapsedRealtime()
+        if (lastProviderFailureLogMs == 0L ||
+            now - lastProviderFailureLogMs >= DIAGNOSTIC_ERROR_INTERVAL_MS
+        ) {
+            lastProviderFailureLogMs = now
+            DiagnosticLogStore.append(
+                this,
+                "test provider setup failed ${error.javaClass.simpleName}: ${error.message}"
+            )
         }
     }
 
@@ -380,14 +423,33 @@ class MockLocationService : Service() {
         } catch (e: SecurityException) {
             providerReady = false
             Log.e(TAG, "SecurityException on setTestProviderLocation: ${e.message}", e)
+            logPushFailure(e)
         } catch (e: Exception) {
             providerReady = false
             Log.e(TAG, "setTestProviderLocation failed: ${e.message}", e)
+            logPushFailure(e)
+        }
+    }
+
+    private fun logPushFailure(error: Exception) {
+        val now = SystemClock.elapsedRealtime()
+        if (lastPushFailureLogMs == 0L ||
+            now - lastPushFailureLogMs >= DIAGNOSTIC_ERROR_INTERVAL_MS
+        ) {
+            lastPushFailureLogMs = now
+            DiagnosticLogStore.append(
+                this,
+                "location push failed ${error.javaClass.simpleName}: ${error.message}"
+            )
         }
     }
 
     private fun stopMocking() {
         Log.i(TAG, "stopMocking called")
+        DiagnosticLogStore.append(
+            this,
+            "stopMocking called isRunning=$isRunning providerReady=$providerReady tick=$tickCounter pushes=$pushCounter"
+        )
         isRunning = false
         holdingDestination = false
         lastHoldingNotified = false
@@ -452,14 +514,25 @@ class MockLocationService : Service() {
     }
 
     override fun onDestroy() {
+        DiagnosticLogStore.append(
+            this,
+            "service onDestroy isRunning=$isRunning providerReady=$providerReady tick=$tickCounter pushes=$pushCounter"
+        )
         stopMocking()
         super.onDestroy()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        DiagnosticLogStore.append(this, "service onTaskRemoved")
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
         private const val TAG = "MockLocationService"
+        private const val DIAGNOSTIC_HEARTBEAT_TICKS = 120L
+        private const val DIAGNOSTIC_ERROR_INTERVAL_MS = 30_000L
         const val CHANNEL_ID = "mock_walker_channel"
         const val ACTION_START = "ACTION_START"
         const val ACTION_UPDATE = "ACTION_UPDATE"
